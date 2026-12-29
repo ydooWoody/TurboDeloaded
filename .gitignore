@@ -1,0 +1,9 @@
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/Build.ps1
+!/src/
+/src/*
+!/src/*.as
+!/src/info.toml

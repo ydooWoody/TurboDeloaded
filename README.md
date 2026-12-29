@@ -1,1 +1,72 @@
 # TurboDeloaded
+
+**Trackmania Turbo’s original 200-track campaign, running in ManiaPlanet 4.**
+
+![TurboDeloaded campaign showing the Green tracks in Canyon](TurboDeloaded-screenshot.jpg)
+
+## What’s included
+
+- Drive Canyon, Valley, Lagoon and Stadium with MP4 cars and physics. Pick a flag, environment and track from the campaign menu.
+- Compare your personal best with the selected medal in the race HUD. **Stats** breaks down progress by flag and environment. **Closest STM** takes you to your smallest unbeaten Super Trackmaster gap.
+- Chase the original author times (RTM) and [Turbo Center’s PC Super Trackmaster times](https://docs.google.com/spreadsheets/d/1NgkSbAMPm3VcLhXi1Z5oLPQQ8vCjcCSI2S_U_lTOkPA/edit#gid=193237318) (STM). Optional **Ultimate Medals Extended** integration uses the same STM targets.
+- Lighting downloads automatically on first play. No shadow baking required.
+
+**There’s something waiting for you at 200 RTMs and 200 STMs.** Check **Rewards** for your progress and see the [completion prizes](#completion-prizes) below.
+
+## Install
+
+**Keep Trackmania Turbo installed on the same Windows PC.** The plugin collects the title and required assets from your Steam or Ubisoft Connect installation. After setup you can play directly in MP4.
+
+1. Install **Maniaplanet 4** and **Trackmania Turbo** (Steam or Ubisoft Connect) on Windows. Install [Openplanet](https://openplanet.dev/) for **both games**. Enable Developer Mode for the unsigned plugin. Launch each once and check that F3 opens Openplanet.
+2. With MP4 closed, put [`TurboDeloaded.op`](https://github.com/ydooWoody/TurboDeloaded/releases/latest) in `%USERPROFILE%\Openplanet4\Plugins\`. Keep the filename. If you tested TurboNativeSolo, back up and remove that old plugin from both games first.
+3. Start MP4. At the stations screen open **F3 → Plugins → Turbo | Setup and repair**. Choose **Install title and assets / Resume**. If detection fails, set **Turbo installation folder** in plugin settings.
+4. When prompted, choose **Install this plugin in Openplanet Turbo**. Launch Turbo normally and wait at the menu for collection to finish in Openplanet. If any files are unavailable, load a track in the affected environment and return to the menu to retry.
+5. Exit Turbo. In MP4, choose **Install title and assets / Resume** again. Wait for setup to finish, then restart MP4. **Check only** should confirm the installation.
+6. Open the Turbo station, assigning it to an empty slot if needed. Pick a flag, environment and track, then press **Play**.
+
+<details>
+<summary>Setup checks and lighting options</summary>
+
+Setup adds files to MP4’s shared `GameData` and your user folders. Back up custom files first. Look for **Verified 1016 / 1016** in Turbo and **1,278 files** in MP4. If a check fails, the Openplanet log lists the affected paths.
+
+You can play without baking shadows. On first play, the plugin requests that track’s lighting from the project’s GitHub release and checks it against the original map before saving a local copy. If the download fails, you can still drive with the original lighting. Track 163 always uses its original lighting because MP4’s editor crashes while opening it.
+
+To preload all 199 available tracks, use **F3 → Plugins → Turbo | Local shadows → Download missing lighting 001–200**. Turn off **Fetch missing lighting when I play** in the plugin settings to disable automatic downloads.
+
+</details>
+
+## Limitations
+
+This first build is experimental. Handling, surfaces, checkpoints, respawns and coaster transitions may differ from Turbo. Some medal times may be unreachable with MP4 physics. RTM and STM attempts run without a target ghost.
+
+Lighting is available for 199 tracks. **163 keeps its original lighting** because MP4’s editor crashes while opening it. Other tracks also fall back to original lighting if a download fails.
+
+Stats use records available locally in MP4. Normal MP4 networking applies. Score syncing and medal persistence are unconfirmed. A dedicated TurboDeloaded leaderboard is a possibility for later.
+
+## Completion prizes
+
+- **200 RTMs** earn 2,000 Planets.
+- **200 STMs** earn 200,000 Planets. The first verified player to reach 200 STMs also earns **$50 USD**.
+
+Each player can earn each tier once. Keep your replays for review. Verification and payment are manual. A local medal count alone doesn’t establish a claim or decide the bounty.
+
+Optional prize tracking is off by default. If you opt in and configure a review server, it receives your MP4 login and the RTM/STM status of each track when progress changes. It receives no passwords or replays. No review server is configured by default.
+
+## Bugs and ideas
+
+Use **SlopBot** in Discord to report a bug or suggest a feature.
+
+- `/slop type:Bug plugin:TurboDeloaded request:Track 044 respawns me below the road after the downhill checkpoint`
+- `/slop type:Feature plugin:TurboDeloaded request:Add a random track button`
+
+For bugs, include the track number, where it happens and how to reproduce it. Keep personal information and game files out of reports.
+
+## Remove
+
+At MP4 stations, open **Setup and repair → Remove unchanged files added by this plugin**. Close both games and remove `TurboDeloaded.op` from the Plugins folders in `Openplanet4` and `OpenplanetTurbo`. Changed files, backups, Openplanet exports and optional local lighting copies remain.
+
+## Build from source
+
+Run `pwsh -File ./Build.ps1` with PowerShell 7. This packages the source in `src/` into `dist/TurboDeloaded.op`. No game assets are included.
+
+TurboDeloaded is a community project unaffiliated with Nadeo or Ubisoft.
