@@ -2,7 +2,7 @@
 name = "TurboDeloaded"
 description = "Drive the original Trackmania Turbo campaign in MP4. Requires an installed copy of Turbo."
 category = "Utilities"
-version = "0.6.14"
+version = "0.6.19"
 
 [script]
 module = "TurboDeloaded"

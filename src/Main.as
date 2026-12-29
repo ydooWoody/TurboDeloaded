@@ -46,11 +46,26 @@ void Main() {
     LoadRecipes();
     UpgradeRecords();
     Bundle();
-    CheckLocalBuild();
     bool checkedAtLagoon=false;
+    bool handledReady=false;
+    bool checkCopy=PendingFolder()!="";
+    string ticket=IO::FromStorageFolder("resume-615.txt");
+    string base=Folder(IO::FromDataFolder(""));
+    if (base.Length<2) return;
+    string readyPath=base.SubStr(0,base.Length-1);
+    readyPath=readyPath.SubStr(0,readyPath.LastIndexOf("/")+1)+"OpenplanetTurbo/TurboDeloaded-615.ready";
     while (true) {
         sleep(250);
+        if (job==0 && copyReady && copyArtRoot!="") CheckCopyArt(cast<CGameManiaPlanet>(GetApp()));
+        if (job==0 && waitingCollections) CheckStockHandoff(cast<CGameManiaPlanet>(GetApp()));
+        if (job==0 && !handledReady && AtStations() && (checkCopy || (IO::FileExists(ticket) && ReadText(ticket).Trim()=="TD615" && IO::FileExists(readyPath) && ReadText(readyPath).Trim()=="TD615"))) {
+            handledReady=true;
+            showSetup=true;
+            RequestSetup(2);
+            autoCopyCheck=checkCopy;
+        }
         if (job != 0) {
+            handledReady=true;
             // Keep Solo navigation alive if Openplanet aborts a slow file job.
             await(startnew(RunSetup));
             if (job != 0) {
@@ -60,7 +75,7 @@ void Main() {
             continue;
         }
         auto app = cast<CGameManiaPlanet>(GetApp());
-        if (restartNeeded || !Idle(app)) { blankTicks = 0; continue; }
+        if (restartNeeded || copyReady || !Idle(app)) { blankTicks = 0; continue; }
         string frame = app.ManiaPlanetScriptAPI.ActiveContext_MenuFrame;
         bool atLagoon=app.LoadedManiaTitle !is null && StockTitle(app.LoadedManiaTitle.TitleId) && frame=="FrameMenuCustom";
         if(!atLagoon) checkedAtLagoon=false;
@@ -143,8 +158,8 @@ void RenderMenu() {
     if(shading){if(UI::MenuItem("Turbo | Stop after this shadow job"))shadeStop=true;return;}
     if (!Idle(app)) return;
     if (app.ManiaPlanetScriptAPI.ActiveContext_MenuFrame == "FrameManiaPlanetMain") {
-        if (UI::MenuItem("Turbo | Setup and repair")) showSetup = true;
-        if (job != 0 || restartNeeded) return;
+        if (UI::MenuItem("TurboDeloaded | Setup")) showSetup = true;
+        if (job != 0 || restartNeeded || copyReady) return;
         for (uint i=0; i<app.Stations.Length; i++) {
             auto station = app.Stations[i];
             if (station is null || station.Title is null || station.Title.TitleId != title) continue;
@@ -157,7 +172,7 @@ void RenderMenu() {
         if (UI::MenuItem("Turbo | Check resources in log")) Report();
         return;
     }
-    if (job != 0 || restartNeeded || !Ready(app)) return;
+    if (job != 0 || restartNeeded || copyReady || !Ready(app)) return;
     if (HasBoard() && app.ManiaPlanetScriptAPI.ActiveContext_MenuFrame == "FrameMenuCustom") {
         ShadeMenu();
         if (UI::MenuItem("Turbo | Return to stations")) boardAction=52;
@@ -172,35 +187,5 @@ void RenderMenu() {
         return;
     }
 
-}
-#endif
-
-#if MP4
-// After a Turbo collection, exercise the actual in-game serializer even if
-// older compatibility files are already installed. No writes or fallback paths.
-void CheckLocalBuild() {
-    try {
-        string op=Folder(IO::FromDataFolder(""));
-        if(op.Length<2)return;
-        string parent=op.SubStr(0,op.Length-1);
-        string turboData=parent.SubStr(0,parent.LastIndexOf("/")+1)+"OpenplanetTurbo/";
-        if(!IO::FileExists(turboData+"PluginStorage/TurboDeloaded/verified-1016-v0612.txt"))return;
-        uint ok=0;
-        for(uint i=0;i<entries.Length;i++) {
-            Entry@ r=entries[i];
-            if(r.inputId<902 || r.inputId>=1015)continue;
-            NamedInput@ spec=inputs[r.inputId];
-            string file=FindExisting(turboData+"Extract/GameData/",spec.path);
-            if(file!="" && Sized(file,spec.size)){
-                MemoryBuffer@ localBytes=ReadPart(file,0,spec.take);
-                if(Fingerprint(localBytes,spec.take)==spec.digest){
-                    MemoryBuffer@ built=RouteBytes(localBytes,r);
-                    if(Fingerprint(built,r.convertedBytes)==r.convertedDigest){ok++;continue;}
-                }
-            }
-            print("Local construction unavailable: "+r.path);
-        }
-        print("Local GBX construction verified "+ok+"/153 using Turbo exports only.");
-    }catch{print("Local GBX verification skipped: "+getExceptionInfo());}
 }
 #endif

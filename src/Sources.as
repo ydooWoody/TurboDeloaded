@@ -25,7 +25,27 @@ class Entry {
     string oldHash;
     bool upgrade = false;
 }
+// The original Stadium ground foliage is a triangle mesh. Its former
+// Canyon sprite shader expects billboard vertices. The Turbo air palm uses
+// MP4's Lagoon atlas, with the leaf patch at (u/2, (v+1)/2).
+string PalmRoute(Entry@ r) {
+    if (r.path=="Stadium/Media/Solid/DecoPalm/GrassBaseA.Solid.Gbx") return "c0,29|u3|c33,89|sLagoon|u1|sMedia|u1|sMaterial|u0|c122,89|sTransparentsLightThrough.Material.Gbx|c238,8|u9|c250,61892|p62142,6757|c116198,259822|p376020,3767|c406156,213760";
+    if (r.path=="Stadium/Media/Solid/DecoPalm/GrassBaseB.Solid.Gbx") return "c0,29|u3|c33,89|sLagoon|u1|sMedia|u1|sMaterial|u0|c122,89|sTransparentsLightThrough.Material.Gbx|c238,8|u9|c250,55900|p56150,6169|c105502,236710|p342212,3437|c369708,199120";
+    if (r.path=="Stadium/Media/Solid/DecoPalm/GrassBaseC.Solid.Gbx") return "c0,29|u3|c33,89|sLagoon|u1|sMedia|u1|sMaterial|u0|c122,89|sTransparentsLightThrough.Material.Gbx|c238,8|u9|c250,57418|p57668,6321|c108236,242374|p350610,3489|c378522,201142";
+    return "";
+}
+void PalmRecord(uint index, uint bytes, const string &in hash) {
+    Entry@ r=entries[index];
+    if (PalmRoute(r)=="" || r.bytes!=r.convertedBytes || r.digest!=r.convertedDigest) throw("Palm recipe mismatch.");
+    r.oldSize=r.bytes;
+    r.oldHash=r.digest;
+    r.bytes=bytes;
+    r.digest=hash;
+}
 void UpgradeRecords() {
+    PalmRecord(1079,619973,"540ea69fadec3e204d144d8b73a04250bf6d6580686b937a4a897f259da9376f");
+    PalmRecord(1080,568885,"e63c76bc7c374eec7633f7dc598de9721d3eb9f99fe5f8ffa54ff5fee5dc19f9");
+    PalmRecord(1081,579721,"ca1ca896e724c45ff11d742680e469fe02f2a2dbac4b69af517fb044510f3b5b");
     entries[1090].oldSize=21020; entries[1090].oldHash="3fe54a8550e456807e52f42ae535a7e7a28def88a3160733b525d2d4a89d8625";
     entries[1088].oldSize=25141; entries[1088].oldHash="c1443b7d7fb4020c46f0f981ecab85d04ca3cf91ac81f14eafe8da92af8e2b87";
     entries[1092].oldSize=19826; entries[1092].oldHash="788a2cd84ae85a496616501ab3b561fa7526b6ff1bf942fd128d9d96f5cb3f44";
@@ -333,6 +353,10 @@ bool MatchPart(const string &in path, Entry@ r) {
     return Fingerprint(part,r.bytes)==r.digest;
 }
 bool SelectSource(Entry@ r) {
+    if (r.upgrade && PalmRoute(r)!="") {
+        r.source=destRoot+r.path;
+        return IsPrior(r.source,r);
+    }
     if (r.offset!=0) {
         r.source = gameRoot+"Packs/"+r.from;
         return MatchPart(r.source,r);
@@ -361,15 +385,15 @@ void Rule(uint i, int index, uint size, const string &in sha, const string &in i
 }
 bool InstalledMatch(const string &in path, Entry@ r) {
     if (Same(path,r)) return true;
-    return r.inputId>=0 && Sized(path,r.convertedBytes) &&
+    return PalmRoute(r)=="" && r.inputId>=0 && Sized(path,r.convertedBytes) &&
         Fingerprint(ReadPart(path,0,r.convertedBytes),r.convertedBytes)==r.convertedDigest;
 }
 // Copy ranges within the authenticated input prefix or serialize GBX integer and name fields.
-MemoryBuffer@ RouteBytes(MemoryBuffer@ raw, Entry@ r) {
-    if (r.ops=="") return raw;
-    MemoryBuffer@ result=MemoryBuffer(r.convertedBytes);
+MemoryBuffer@ RouteBytes(MemoryBuffer@ raw, uint targetSize, const string &in recipe) {
+    if (recipe=="") return raw;
+    MemoryBuffer@ result=MemoryBuffer(targetSize);
     result.Seek(0);
-    auto steps=r.ops.Split("|");
+    auto steps=recipe.Split("|");
     for (uint i=0; i<steps.Length; i++) {
         string value=steps[i].SubStr(1);
         if (steps[i].StartsWith("c")) {
@@ -379,6 +403,28 @@ MemoryBuffer@ RouteBytes(MemoryBuffer@ raw, Entry@ r) {
             if (pos+len>raw.GetSize()) return null;
             raw.Seek(pos);
             result.WriteFromBuffer(raw,len);
+        } else if (steps[i].StartsWith("p")) {
+            // Only the two UV0 arrays in each pinned model. Preserve the
+            // lightmap UVs, positions, bounds, indices and collision bytes.
+            auto fields=value.Split(",");
+            uint offset=Text::ParseUInt(fields[0]);
+            uint count=Text::ParseUInt(fields[1]);
+            if (count>7000 || offset+count*8>raw.GetSize()) return null;
+            raw.Seek(offset);
+            for (uint j=0;j<count;j++) {
+                uint x=raw.ReadUInt32();
+                uint y=raw.ReadUInt32();
+                if (x<0x3a000000 || x>=0x3f800000 || y<0x3e800000 || y>=0x40000000) return null;
+                // Positive normal binary32. Scale U by reducing its exponent.
+                // Add the V atlas offset with round-to-nearest, ties-to-even.
+                uint shift=y<0x3f000000 ? 2 : 1;
+                uint baseV=y<0x3f800000 ? 0x3f000000 : 0x3f800000;
+                uint bits=y & 0x007fffff;
+                if (y<0x3f800000) bits+=0x00800000;
+                uint rounded=(bits+((uint(1)<<(shift-1))-1)+((bits>>shift)&1))>>shift;
+                result.Write(uint(x-0x00800000));
+                result.Write(uint(baseV+rounded));
+            }
         } else if (steps[i].StartsWith("u")) {
             result.Write(Text::ParseUInt(value));
         } else if (steps[i].StartsWith("s")) {
@@ -389,7 +435,14 @@ MemoryBuffer@ RouteBytes(MemoryBuffer@ raw, Entry@ r) {
     result.Seek(0);
     return result;
 }
+MemoryBuffer@ BindPalm(Entry@ r, MemoryBuffer@ previous) {
+    if (Fingerprint(previous,r.oldSize)!=r.oldHash) return null;
+    MemoryBuffer@ revised=RouteBytes(previous,r.bytes,PalmRoute(r));
+    if (Fingerprint(revised,r.bytes)!=r.digest) return null;
+    return revised;
+}
 MemoryBuffer@ ReadyBytes(Entry@ r) {
+    if (r.upgrade && PalmRoute(r)!="") return BindPalm(r,ReadPart(r.source,0,r.oldSize));
     if (!r.useRule) {
         uint pos=r.bundleOffset!=0 ? r.bundleOffset : r.offset;
         MemoryBuffer@ normal=ReadPart(r.source,pos,r.bytes);
@@ -399,7 +452,8 @@ MemoryBuffer@ ReadyBytes(Entry@ r) {
     NamedInput@ spec=inputs[r.inputId];
     MemoryBuffer@ raw=ReadPart(r.source,0,spec.take);
     if (Fingerprint(raw,spec.take)!=spec.digest) return null;
-    MemoryBuffer@ result=RouteBytes(raw,r);
+    MemoryBuffer@ result=RouteBytes(raw,r.convertedBytes,r.ops);
+    if (PalmRoute(r)!="") return BindPalm(r,result);
     if (Fingerprint(result,r.convertedBytes)!=r.convertedDigest) return null;
     return result;
 }

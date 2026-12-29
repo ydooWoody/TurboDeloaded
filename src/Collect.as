@@ -31,19 +31,22 @@ bool RequestNamed(NamedInput@ spec) {
     string expected="GameData/"+key;
     auto fid=Fids::GetGame(expected);
     // Turbo reports a rounded KiB count. Small files can legitimately report zero.
-    if (fid is null || (fid.ByteSize==0 && spec.size>=1024)) return false;
+    if (fid is null) return false;
+    if (spec.host=="M") {
+        if (!key.StartsWith("Collections/")) return false;
+        // An unmounted placeholder points to itself. Wait for a real pack.
+        if (fid.ByteSize==0 && (fid.Container is null || !string(fid.Container.FileName).ToLower().EndsWith(".pak"))) return false;
+    } else if (fid.ByteSize==0 && spec.size>=1024) return false;
     string actual=Fids::GetFullPath(fid).Replace("\\","/");
     if (actual.ToLower()!=expected.ToLower() || !actual.EndsWith("/"+string(fid.FileName))) return false;
     return Fids::Extract(fid,false);
 }
 
 #if TURBO
-bool collecting=false, stopRequested=false, autoPending=false;
-bool showCollection=false;
-bool retryOnReturn=false;
-uint idleTicks=0;
-string completed;
-string resultText="Collect verified MP4 inputs from this menu";
+bool collecting=false, stopRequested=false, showCollection=false, runRequested=false;
+uint verifiedCount=0;
+string resultText="Waiting for Turbo's menu.";
+string requestFile, readyFile;
 bool TurboIdle() {
     auto game=cast<CGameManiaPlanet>(GetApp());
     return game !is null && game.LoadedManiaTitle !is null &&
@@ -59,38 +62,77 @@ bool ValidExport(const string &in path, NamedInput@ spec) {
     data.Seek(0);
     return Crypto::Sha256(data.ReadToBase64(spec.take)).ToLower()==spec.digest;
 }
-void CollectMounted() {
-    uint ok=0, blocked=0, missing=0;
+// Keep the parent nodes alive while Turbo registers the referenced filenames.
+// A menu transition suspends this same coroutine. Never restart at input zero.
+bool CollectorReady() {
+    while (!stopRequested && !TurboIdle()) sleep(300);
+    return !stopRequested;
+}
+void LoadParents(const string &in suffix, uint limit, const string &in label) {
+    array<CMwNod@> held;
+    for (uint i=0; i<inputs.Length; i++) {
+        NamedInput@ spec=inputs[i];
+        if (spec.host!="T" || !spec.path.ToLower().EndsWith(suffix)) continue;
+        if (!CollectorReady()) return;
+        string path="GameData/"+spec.path;
+        auto fid=Fids::GetGame(path);
+        if (fid is null || fid.ByteSize>limit || Fids::GetFullPath(fid).Replace("\\","/").ToLower()!=path.ToLower()) {
+            print("Parent unavailable: "+path);
+            continue;
+        }
+        auto model=Fids::Preload(fid);
+        if (model !is null) held.InsertLast(model);
+        resultText=label+"   "+held.Length+" loaded   |   "+verifiedCount+" / 1016 verified";
+        sleep(35);
+    }
+    print(label+" loaded "+held.Length);
+    VerifyPass(true);
+}
+void VerifyPass(bool extract) {
     string root=IO::FromDataFolder("Extract/GameData/");
     for (uint i=0; i<inputs.Length; i++) {
         NamedInput@ spec=inputs[i];
-        if (spec.host!="T") continue;
-        if (!TurboIdle() || stopRequested) break;
-        if (spec.verified) { ok++; continue; }
+        if (spec.host!="T" || spec.verified) continue;
+        if (!CollectorReady()) return;
         string file=FindExisting(root,spec.path);
-        if (file=="") {
+        if (extract && file=="") {
             RequestNamed(spec);
             file=FindExisting(root,spec.path);
         }
-        if (file=="") missing++;
-        else if (ValidExport(file,spec)) { spec.verified=true; ok++; }
-        else { blocked++; print("Unrecognized export preserved: "+spec.path); }
-        resultText="Checked "+(ok+missing+blocked)+" / 1016";
-        sleep(50);
-    }
-    resultText="Verified "+ok+" / 1016. Unavailable "+missing+". Different "+blocked;
-    if (ok==1016) {
-        resultText="Verified 1016 / 1016. Resume setup in MP4.";
-        if (!IO::FileExists(completed)) {
-            IO::File stamp(completed,IO::FileMode::Write);
-            stamp.WriteLine("1016");
-            stamp.Close();
+        if (file!="" && ValidExport(file,spec)) {
+            spec.verified=true;
+            verifiedCount++;
         }
-    } else if (stopRequested) resultText+=". Stopped.";
-    else if (!TurboIdle()) autoPending=true;
-    else if (missing>0) {
-        retryOnReturn=true;
-        resultText+=". Missing files will be checked again after returning from a map.";
+        resultText=(extract ? "Collecting" : "Checking saved files")+"   "+verifiedCount+" / 1016 verified";
+        if (file!="" || i%16==0) yield();
+    }
+}
+void CollectMounted() {
+    verifiedCount=0;
+    for (uint i=0; i<inputs.Length; i++) inputs[i].verified=false;
+    VerifyPass(false);
+    if (!stopRequested && verifiedCount<1016) LoadParents(".edclassic.gbx",128,"Loading blocks");
+    if (!stopRequested && verifiedCount<1016) LoadParents(".solid.gbx",8192,"Loading models");
+    if (!stopRequested && verifiedCount<1016) { sleep(500); VerifyPass(false); }
+    resultText="Verified "+verifiedCount+" / 1016";
+    if (stopRequested) resultText+=". Paused. Resume here when ready.";
+    else if (verifiedCount==1016) {
+        if (IO::FileExists(requestFile) && !IO::FileExists(readyFile)) IO::Move(requestFile,readyFile);
+        resultText+=". Close Turbo and return to MP4 stations to finish setup.";
+    } else {
+        string first="";
+        uint changed=0;
+        for (uint i=0; i<inputs.Length; i++) {
+            NamedInput@ spec=inputs[i];
+            if (spec.host!="T" || spec.verified) continue;
+            bool existing=FindExisting(IO::FromDataFolder("Extract/GameData/"),spec.path)!="";
+            if (existing) changed++;
+            string reason=(existing ? "Different export preserved: " : "Unavailable: ")+spec.path;
+            if (first=="") first=reason;
+            print(reason);
+            if (i%16==0) yield();
+        }
+        resultText+=". "+first+". "+changed+" different files. Check the Openplanet log before retrying.";
     }
     print(resultText);
 }
@@ -100,48 +142,43 @@ void Main() {
     }
     deloadedActive=true;
     LoadInputs();
-    completed=IO::FromStorageFolder("verified-1016-v0612.txt");
-    autoPending=!IO::FileExists(completed);
+    requestFile=IO::FromDataFolder("TurboDeloaded-615.request");
+    readyFile=IO::FromDataFolder("TurboDeloaded-615.ready");
     while (true) {
-        sleep(300);
-        if (!TurboIdle()) {
-            auto app=cast<CGameManiaPlanet>(GetApp());
-            if (retryOnReturn && app !is null && app.CurrentPlayground !is null) autoPending=true;
-            idleTicks=0;
-            continue;
+        sleep(400);
+        if (!runRequested && !IO::FileExists(requestFile)) continue;
+        if (IO::FileExists(requestFile)) {
+            if (IO::FileSize(requestFile)>16) { print("Unexpected request preserved."); return; }
+            IO::File signal(requestFile,IO::FileMode::Read);
+            string tag=signal.ReadToEnd().Trim();
+            signal.Close();
+            if (tag!="TD615") { print("Unexpected request preserved."); return; }
         }
-        if (autoPending && !collecting && ++idleTicks>=20) {
-            collecting=true;
-            stopRequested=false;
-        }
-        if (!collecting) continue;
-        autoPending=false;
-        retryOnReturn=false;
+        if (!TurboIdle()) continue;
+        runRequested=false;
         showCollection=true;
+        collecting=true;
+        stopRequested=false;
         try { CollectMounted(); }
-        catch { resultText=getExceptionInfo(); print(resultText); }
+        catch { resultText="Setup paused. "+getExceptionInfo(); print(resultText); }
         collecting=false;
+        while (!runRequested && IO::FileExists(requestFile)) sleep(400);
     }
 }
 void Render() {
     if (!showCollection || !TurboIdle()) return;
-    if (UI::Begin("TurboDeloaded | First setup",showCollection)) {
+    if (UI::Begin("TurboDeloaded | Setup",showCollection)) {
         UI::TextWrapped(resultText);
-        if (collecting && UI::Button("Pause collection")) stopRequested=true;
+        if (collecting && UI::Button("Pause")) stopRequested=true;
+        if (!collecting && verifiedCount<1016 && UI::Button("Resume")) runRequested=true;
     }
     UI::End();
 }
 void RenderMenu() {
-    if(!deloadedActive)return;
-    if (!TurboIdle()) return;
-    if (!UI::BeginMenu("TurboDeloaded | Local resources")) return;
-    UI::Text("Standard exports only. Existing files stay intact.");
-    UI::Text("Remain in the menu while files are verified.");
-    if (UI::MenuItem(resultText)) {
-        if (collecting) stopRequested=true;
-        else { stopRequested=false; collecting=true; }
+    if (deloadedActive && TurboIdle() && UI::MenuItem("TurboDeloaded | Setup")) {
+        showCollection=true;
+        if (!collecting && verifiedCount<1016) runRequested=true;
     }
-    UI::EndMenu();
 }
 #endif
 

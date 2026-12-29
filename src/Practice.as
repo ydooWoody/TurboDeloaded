@@ -1276,7 +1276,7 @@ bool StockFile(const string &in name,const string &in rel,const string &in expec
     }
     string dir=dst.Replace("\\","/");
     dir=dir.SubStr(0,dir.LastIndexOf("/"));
-    if(!IO::FolderExists(dir))IO::CreateFolder(dir,true);
+    EnsureInstallFolder(dir);
     IO::File outFile(tmp,IO::FileMode::Write);
     outFile.Write(src);
     outFile.Close();
@@ -1287,6 +1287,18 @@ bool StockFile(const string &in name,const string &in rel,const string &in expec
     IO::Move(tmp,dst);
     TrackStock(dst);
     return StockDigest(dst)==result;
+}
+bool cachingArt=false;
+void CacheStockArt(){
+    cachingArt=true;
+    try { CheckStockArt(); }
+    catch { print("MP4 texture cache: "+getExceptionInfo()); }
+    cachingArt=false;
+}
+bool StageStockArt(){
+    if(!useLagoon || lagoonReady)return true;
+    if(stagingRoot=="")return false;
+    return CheckStockArt();
 }
 bool StockArt(const string &in name,const string &in expected){
     auto app=cast<CGameManiaPlanet>(GetApp());
@@ -1299,19 +1311,26 @@ bool StockArt(const string &in name,const string &in expected){
     string key="Media/MEDIABROWSER_HiddenResources/Common/Images/"+name;
     string file=StockSource(key,expected);
     if(file=="")return false;
+    if(cachingArt)return true;
+    if(stagingRoot!=""){
+        dst=stagingRoot+"Media/TNSLagoon03/"+name;
+        if(IO::FileExists(dst))return StockDigest(dst)==expected;
+        CheckFree(dst);
+        tmp=dst+".tns-part";
+    }
     string dir=dst.Replace("\\","/");
     dir=dir.SubStr(0,dir.LastIndexOf("/"));
-    if(!IO::FolderExists(dir))IO::CreateFolder(dir,true);
+    EnsureInstallFolder(dir);
     IO::Copy(file,tmp);
     if(StockDigest(tmp)!=expected||IO::FileExists(dst)||IO::FolderExists(dst)){
         if(IO::FileExists(tmp))IO::Delete(tmp);
         return false;
     }
     IO::Move(tmp,dst);
-    TrackStock(dst);
+    if(stagingRoot=="")TrackStock(dst);
     return StockDigest(dst)==expected;
 }
-bool CheckStock() {
+bool CheckStockArt() {
         if(!StockArt("Ingame/Arrow_v.dds","db1083fcab8a5b93aa59450a231f016435549af0386e910dd1f41b2bd6b3e4ec"))return false;
     yield();
     if(!StockArt("Ingame/Arrow.dds","bab8c15211729d1c418ea154630e056b185b4c8af10c9277fa8d5ef1adc648fd"))return false;
@@ -1372,6 +1391,10 @@ bool CheckStock() {
     yield();
     if(!StockArt("Menus/Buttons/Global_Back.dds","9b85f1ba1da1270af4b01fc502422db10c8e7b2ca78f686c1bb81c23f024c4a5"))return false;
     yield();
+    return true;
+}
+bool CheckStock() {
+    if(!CheckStockArt())return false;
     if(!StockFile("Libs/Nadeo/Common/ManiascriptTools/Dump.Script.txt","Libs/TDStock11/Libs/Nadeo/Common/ManiascriptTools/Dump.Script.txt","b639e40a3ea8ddb9bd9a2d52f71e3b2ef6454a138103c1f98e294d53141cf67e","b639e40a3ea8ddb9bd9a2d52f71e3b2ef6454a138103c1f98e294d53141cf67e",""))return false;
     yield();
     if(!StockFile("Libs/Nadeo/Common/ManialinkTools/2DArrayCardBuilder.Script.txt","Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/2DArrayCardBuilder.Script.txt","e73f9bfdabc7d43e7b681430d50bea6a55796c20009d3ef97226ea5b075ea236","e73f9bfdabc7d43e7b681430d50bea6a55796c20009d3ef97226ea5b075ea236",""))return false;
