@@ -306,7 +306,7 @@ void Locate() {
     string user = Folder(IO::FromUserGameFolder(""));
     opRoot = Folder(IO::FromDataFolder(""));
     if (app=="" || user=="" || opRoot=="" || !IO::FileExists(app+"ManiaPlanet.exe") ||
-        !IO::FolderExists(user+"Packs") || entries.Length!=1287 || packHashes.Length!=204)
+        !IO::FolderExists(user+"Packs") || entries.Length!=1665 || packHashes.Length!=204)
         throw("MP4 application, user Packs folder or plugin catalog unavailable.");
     homePath = opRoot.SubStr(0,opRoot.Length-1);
     homePath = homePath.SubStr(0,homePath.LastIndexOf("/")+1);

@@ -11,10 +11,10 @@ Browse the original 200-track Turbo campaign in ManiaPlanet 4. Choose Canyon, Va
 
 Keep Trackmania Turbo installed on the same Windows PC through Steam or Ubisoft Connect. Install Openplanet in both games, enable Developer Mode and start each game once. You need access to the TM2 environments you play.
 
-At MP4 stations choose F3 → Plugins → TurboDeloaded | Setup → Install / Resume for both installs and updates. This update collects the corrected Stadium freewheel roads. Keep your existing files. If prompted, open Turbo and stay at Insert Coin until 1025 / 1025. Close Turbo and return to MP4 stations. Setup resumes automatically. Follow any station or Windows copy instructions, then restart MP4.
+At MP4 stations choose F3 → Plugins → TurboDeloaded | Setup → Install / Resume for both installs and updates. This update collects revised checkpoints, boosters and road blocks. Keep your existing files. If prompted, open Turbo and stay at Insert Coin until 1363 / 1363. Close Turbo and return to MP4 stations. Setup resumes automatically. Follow any station or Windows copy instructions, then restart MP4.
 
 ## Limits
 
 Solo play is experimental. Handling, checkpoints, collisions and lighting may differ from Turbo. There is no dedicated leaderboard.
 
-Lighting downloads on first play for 199 tracks. Track 163 keeps its original lighting.
+Matching MP4 lighting downloads on first play for 61 tracks. The remaining tracks, including #163, use their original Turbo lighting.

@@ -111,12 +111,38 @@ void VerifyPass(bool extract) {
         if (file!="" || i%16==0) yield();
     }
 }
+void LoadTankParents(){
+    array<string> paths={"GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurboFreeClipTankRemover.EDClip.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurboFreeClipTank.EDClip.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurbo2FreeClipTank.EDClip.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurboFreeClipTankLeft.EDClip.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurboFreeClipTankRight.EDClip.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurbo2FreeClipTankLeft.EDClip.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurbo2FreeClipTankRight.EDClip.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaFWFreeClipTank.EDClip.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadHighTurbo.EDClassic.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadMedTurboLeft.EDClassic.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadMedTurbo.EDClassic.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadHighTurboLeft2.EDClassic.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadHighTurboLeft.EDClassic.Gbx",
+        "GameData/CanyonCE/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadHighTurbo2.EDClassic.Gbx"};
+    array<CMwNod@> held;
+    for(uint i=0;i<paths.Length;i++){
+        if(!CollectorReady())return;
+        auto f=Fids::GetGame(paths[i]);
+        if(f is null || f.ByteSize>128 || Fids::GetFullPath(f).Replace("\\","/").ToLower()!=paths[i].ToLower())continue;
+        auto n=Fids::Preload(f);if(n !is null)held.InsertLast(n);
+        sleep(35);
+    }
+    VerifyPass(true);
+}
 void CollectMounted() {
     verifiedCount=0;
     for (uint i=0; i<inputs.Length; i++) inputs[i].verified=false;
     VerifyPass(false);
     if (!stopRequested && verifiedCount<requiredFiles) LoadParents(".tmedclassic.gbx",128,"Loading road blocks");
     if (!stopRequested && verifiedCount<requiredFiles) LoadParents(".edclassic.gbx",128,"Loading blocks");
+    if (!stopRequested && verifiedCount<requiredFiles) LoadTankParents();
     if (!stopRequested && verifiedCount<requiredFiles) LoadParents(".solid.gbx",8192,"Loading models");
     if (!stopRequested && verifiedCount<requiredFiles) { sleep(500); VerifyPass(false); }
     resultText="Verified "+verifiedCount+" / "+requiredFiles;

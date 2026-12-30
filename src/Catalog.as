@@ -1318,6 +1318,432 @@ void Part1240() {
     Resource("Items/TMCommon/Containers/Meshes/TrailerCTrigger.Shape.gbx","TrackManiaCE_Items.zip",224644,"787fd8eecfb2735c066e3ec88ff600f62c0e86c8b63faa6e7f60e12578d356a8",2906170);
     Resource("Items/TMCommon/Pigsound/Meshes/PigsoundTrigger.Shape.gbx","TrackManiaCE_Items.zip",60965,"32a3fae40146b6972befa103940dcf49f842f413a1f3b15f45370e10759649f9",6684041);
 }
+void TDCatalog0() {
+    Resource("CommonTMCE/Media/Texture/Image/TurboGrid_D.dds","",699216,"5352f3412ac721958c026a72cf60ef317469ff8e88c2f31844593d413f0ebed0",0);
+    Resource("CommonTMCE/Media/Texture/TurboGrid_D.Texture.gbx","",237,"2414fb53a599d73a4ef0d598e7d822a518e5fa8509bb313406ad30685c46ad70",0);
+    Resource("CommonTMCE/Media/Texture/Image/TurboGrid_S.dds","",699216,"41614711f525c0436b5901ddde77f7ae67d89ac87bf52037bb3298d3a77791c2",0);
+    Resource("CommonTMCE/Media/Texture/TurboGrid_S.Texture.gbx","",237,"cc8d3584279fdac6bcd9eb327a717e2436c80e3eeddc8d7e2d5abb63544dea91",0);
+    Resource("CommonTMCE/Media/Texture/Image/TurboGrid_N.dds","",699216,"32e0ae1fdaaad8d76217bebc8aa8358a3e4bdb630824cb96b14d8c7159804629",0);
+    Resource("CommonTMCE/Media/Texture/TurboGrid_N.Texture.gbx","",237,"0749a90d0f5180610d7cfa91da28a1bb6bf430a80df7fbf8ca3dcf78eafce6ad",0);
+    Resource("CommonTMCE/Media/Material/TurboGrid.Material.Gbx","",790,"eec4e1288df8994cac47f7915bfe918025ae528731fb9ca786632ff0da648ed4",0);
+    Resource("CommonTMCE/Media/Texture/Image/Turbo2Grid_D.dds","",699216,"618f4d056006a251d5f454ec2156e5b56ccbd012be1b826a432a7128177de526",0);
+    Resource("CommonTMCE/Media/Texture/Turbo2Grid_D.Texture.gbx","",238,"f16201a1d754d90c364d7e4bd64e6af6478162ac15fbedcb932d0df5d4cdf991",0);
+    Resource("CommonTMCE/Media/Material/Turbo2Grid.Material.Gbx","",791,"c13b1324ba35303bb587536b6707dfe8b0a1630b8d8de4ecd681d77f5b8cfb08",0);
+    Resource("CommonTMCE/Media/Texture/Image/TurboObjects_D.dds","",349672,"69f684dcfb91bac8fc1f067eb4936049b26e3c7ee3e8304af8c4ee578c8ea8ad",0);
+    Resource("CommonTMCE/Media/Texture/TurboObjects_D.Texture.gbx","",240,"850fbad03af22a100336e806ec42fdf975cbce524437c79ac277496fdcc08024",0);
+    Resource("CommonTMCE/Media/Texture/Image/TurboObjects_N.dds","",699216,"f1d10bef1540d6e549a8c0391b4cfcae65fd94c7dd080a399f339a88e663aed8",0);
+    Resource("CommonTMCE/Media/Texture/TurboObjects_N.Texture.gbx","",240,"57f17d55637ff3fff32ad1547501f97eabbc79cbf4a7a94107e582c799b7d6f2",0);
+    Resource("CommonTMCE/Media/Texture/Image/TurboObjects_S.dds","",699216,"be6d69e498c91964f85ead8153165b83ce77abcaf06e2fcf8d3aefd36bd6136c",0);
+    Resource("CommonTMCE/Media/Texture/TurboObjects_S.Texture.gbx","",240,"920556b0ec2f6a0e8bda6773d09cf9fa04d2b9b7c54ab5e62a743d18defebb81",0);
+}
+void TDCatalog16() {
+    Resource("CommonTMCE/Media/Material/TurboObjects.Material.Gbx","",798,"0c33a2da321720606944acc6366f469f09559ca11396b07f2ec33616295e9762",0);
+    Resource("CommonTMCE/Media/Texture/Image/Turbo2Objects_D.dds","",349672,"2e962da4ce02338856263c55266eec593b934d99dcfcd22ef67285d6dc11f776",0);
+    Resource("CommonTMCE/Media/Texture/Turbo2Objects_D.Texture.gbx","",241,"5d8fb32ca623dba004c9e5fe2683090d9907c892f6bff077f5f05a42e264e57c",0);
+    Resource("CommonTMCE/Media/Material/Turbo2Objects.Material.Gbx","",799,"21c03cf648f6ab4170d1c60a54f3a639892893b0fdbedc3aaba8838eb051f680",0);
+    Resource("CommonTMCE/Media/Texture/Image/FreeWheelingGrid_D.dds","",699216,"23932bdfc33f4612b326161bddcad442ed479bb1d7b74b70126833c7d7cc772a",0);
+    Resource("CommonTMCE/Media/Texture/FreeWheelingGrid_D.Texture.gbx","",244,"853c8b662001b0b5fee9c6fb8194955be29848d02bf05185869997844725591a",0);
+    Resource("CommonTMCE/Media/Material/FreeWheelingGrid.Material.Gbx","",797,"d2f3bca39a914a3967a29b68cf85c6f1374d5732da2657c54b49688e5c4c71ea",0);
+    Resource("CommonTMCE/Media/Texture/Image/FreeWheelingObjects_D.dds","",349672,"7936ba6a0fe0051e2fc189ddedf72c1dba0d2785e09378f80656000817a28831",0);
+    Resource("CommonTMCE/Media/Texture/FreeWheelingObjects_D.Texture.gbx","",247,"a88da6ca7dafeef3d99a08efda066e0afa4585f7a119a9288873e2fc616a861f",0);
+    Resource("CommonTMCE/Media/Texture/Image/FreeWheelingObjects_S.dds","",699216,"c751f91a61ce10a488a80e0977e9c2ddbcd347695dfa33da118708dd2660bbee",0);
+    Resource("CommonTMCE/Media/Texture/FreeWheelingObjects_S.Texture.gbx","",247,"03f731e58a2cafdd673cfe90fabd8ad1dea75f4b349989566630bb449588971a",0);
+    Resource("CommonTMCE/Media/Material/FreeWheelingObjects.Material.Gbx","",812,"96914bcbc16f2e2c311cab3f7c44ea1e49199f709089ea23c6e1130dfe2fb488",0);
+    Resource("LagoonCE/Media/Texture/Image/RaceArch_D.dds","",43912,"b3e4f9b54cee45680731d8846b412b8ae55d90094a74322573bf49ad9c163528",0);
+    Resource("LagoonCE/Media/Texture/RaceArch_D.Texture.gbx","",236,"d0a678da8ce87b1bc3878709095267a09f14e9d13e229a6c41f35cb45df899ba",0);
+    Resource("LagoonCE/Media/Texture/Image/RaceArch_N.dds","",87696,"0877d4a269c883e0ea5b01ce316d79c0a3bc467892bfe630e8a8dfe55be0735e",0);
+    Resource("LagoonCE/Media/Texture/RaceArch_N.Texture.gbx","",236,"14dc0aa77442e9493b12d2a9e5948554439f1d137c5e8e732aca01f35d6ab868",0);
+}
+void TDCatalog32() {
+    Resource("LagoonCE/Media/Texture/Image/RaceArch_S.dds","",87696,"44f063ab637e1ad0fa2489463c3d9a1480dce9871bb9e7ddcdf282c1ba7dfdc3",0);
+    Resource("LagoonCE/Media/Texture/RaceArch_S.Texture.gbx","",236,"f465baab0873e33e59e066731f9133f68fd2f6d3426ee21bde0c8c52aa0c4eee",0);
+    Resource("LagoonCE/Media/Material/RaceArch.Material.Gbx","",788,"127e7f43285e3a408d71f8eeb75360e52ffd7360c0498394cbdebf46abe2e542",0);
+    Resource("CommonTMCE/Media/Texture/Image/Fence_D.dds","",349680,"3aabc4c0b9192940e1c4a74164e8e271b5a0da94bcbc2ade0801c6f25ded6bad",0);
+    Resource("CommonTMCE/Media/Texture/Fence_D.Texture.gbx","",233,"c69053ef6a0e13b4ca73a810330df59119731540b8009f11e199b8430638c4db",0);
+    Resource("CommonTMCE/Media/Texture/Image/Fence_S.dds","",22000,"a1b5f8c2303c1f35b4be4f56b5dfb7e09b7b163e9ce39e03292d3a0af0a11dff",0);
+    Resource("CommonTMCE/Media/Texture/Fence_S.Texture.gbx","",233,"fb75741dc44d221afbe15de59924681d9927fdc19e55f70d93ff93de0507d095",0);
+    Resource("CommonTMCE/Media/Texture/Image/Fence_N.dds","",87536,"dd1193ab8e273fa3e3e1d5a2ac6f24515a6ddabe1e43948b35aa174300023f56",0);
+    Resource("CommonTMCE/Media/Texture/Fence_N.Texture.gbx","",233,"98bc7b932bff81c9aab705b12bfb38ea9518e897a492dc6b3d40ac5dbaad5ac5",0);
+    Resource("CommonTMCE/Media/Material/Fence.Material.Gbx","",791,"ee0d67167740c9762299dca1bbfd5c1ba330c78721e461a8d5050d41e90cfa11",0);
+    Resource("CommonTMCE/Media/Material/Lights.Material.Gbx","",878,"563e622cfdaaa622acce1017f8b3391302eac0469a0c72dff68e9a0c999d9008",0);
+    Resource("Canyon/Media/TD621/8abff5e426f44a.Solid.Gbx","",364,"f6891fb198f3a1719e8e4e25546ccf8858677491db5f419a61860a4a6ee74bf3",0);
+    Resource("Canyon/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurboFreeClipTankRemover.EDClip.Gbx","",1711,"d8c7819b5c47be3cbb74d01197eb3975d577ca6cf6365af8e5f8db9fd893c7c7",0);
+    Resource("Canyon/Media/TD621/ceccf075c3c074.Solid.Gbx","",663515,"b0e4839a0a5e1780c3a58087eaa26c639df6ab80e53a440d923ce05b5c784dba",0);
+    Resource("Canyon/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurboFreeClipTank.EDClip.Gbx","",1676,"ceca4f8e59f8430817f4314414e55d47365cf5bd78e82f07e88d7d15573d86b7",0);
+    Resource("Canyon/Media/TD621/73b19d64465458.Solid.Gbx","",663516,"cc66224ed2cbb26d668a7098749ba0048dcb0c7911f06bb32468b56ffd0d5c45",0);
+}
+void TDCatalog48() {
+    Resource("Canyon/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurbo2FreeClipTank.EDClip.Gbx","",1681,"88e334ae3aacc2c621f6d48a8c7b906e5313975b52e5e93fe81e1e3524a6df57",0);
+    Resource("Canyon/Media/TD621/3e1700299e83ac.Solid.Gbx","",665535,"c22858073c7de9043586bef58ac6d97ebb4a1ed389bce489261aedd6a99be46b",0);
+    Resource("Canyon/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurboFreeClipTankLeft.EDClip.Gbx","",1696,"64cf5d09f2f3f7826f3417a13f095bff42dbb9afc9f3d36f18dce23259bcacae",0);
+    Resource("Canyon/Media/TD621/981e73eaa2bd41.Solid.Gbx","",665571,"aa97d0738b355bc5d3e6ee4614dc950d7a9d0ce028e6d751886fa579cd464b77",0);
+    Resource("Canyon/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurboFreeClipTankRight.EDClip.Gbx","",1701,"189a49f6c3de18c67edac5a3aec856f00bef2ee05167e3f597c853cd5c5c8648",0);
+    Resource("Canyon/Media/TD621/fc70222fd72fb2.Solid.Gbx","",665496,"02736154c4da8ce35d8ab122df2fdd1472aa76b17911e50e352837493266eaed",0);
+    Resource("Canyon/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurbo2FreeClipTankLeft.EDClip.Gbx","",1701,"689b5373e98d323d728200935d2f325601ce24979c6890dabccb06059122e904",0);
+    Resource("Canyon/Media/TD621/3333f651097073.Solid.Gbx","",665572,"3f42df11ad19cb3780a45fea2c1733e114913d48a3c104fed7314ee370d081e8",0);
+    Resource("Canyon/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaTurbo2FreeClipTankRight.EDClip.Gbx","",1706,"3aec78880de3faac50a58b66bbdac3d97bc6680bc83c2965742b2e047392081a",0);
+    Resource("Canyon/Media/TD621/d6d972aa097b56.Solid.Gbx","",663482,"4cffa3d5584dc5e20643b5a656317a67c74a0ebdaa6250f08adc647c77853074",0);
+    Resource("Canyon/GameCtnBlockInfo/GameCtnBlockInfoClip/ArenaFWFreeClipTank.EDClip.Gbx","",1661,"1c087e6acdbfaeb1843be813b8659566abf175d1d5edef9358f56b8adf54c1a5",0);
+    Resource("Canyon/Media/TD621/5db2cf22268149.Solid.Gbx","",793717,"735657054db091b4e82797e273d84c96377eab91af464d448ec7baec005500a4",0);
+    Resource("Canyon/Media/TD621/0bd1512841af01.Solid.Gbx","",795,"d7bd471dd4b99fc02d77ece58df7aac66db3b58518c8bcfa3706e9b2c8bdf653",0);
+    Resource("Canyon/Media/TD621/0c24fce54b6c73.Solid.Gbx","",861891,"3a18215f223143bdda411c2dab9bf83ef46781eb8350341f5d2198bb463a2e1b",0);
+    Resource("Canyon/Media/TD621/738b6bbfe4e32a.Solid.Gbx","",792,"932d726be25fff5064774b289512df0ec76018846af60d9d0f0f043cf91ae149",0);
+    Resource("Canyon/Media/TD621/RoadRaceFinish.EDClassic.Gbx","",18863,"be845c986768194c7db34b83d14fd4e98e844fb3f86fd1b8583d11c6fc044e85",0);
+}
+void TDCatalog64() {
+    Resource("Canyon/Media/TD621/98881c59bef94f.Solid.Gbx","",665789,"0d792330c17ec449bccf90a43e7cfad023f0ec73bc2ba2f8bb145cdbd0a960de",0);
+    Resource("Canyon/Media/TD621/465f32cb9e0108.Solid.Gbx","",714989,"7fcb1f86bd8fa6e1ad0f0a99234ea2df60458225f2a974e3b11b11eafd02e073",0);
+    Resource("Canyon/Media/TD621/RoadRaceTurboMirror.EDClassic.Gbx","",18734,"b06420b3021971e79e0ea88008f208b6fc3a7794c39023731a104d2441847226",0);
+    Resource("Canyon/Media/TD621/d4939577230ea5.Solid.Gbx","",22741,"dd61edc5e69c7c6d098d1c5a6a0e89cea8896f1c0a197f19af9aba97ba2f0ac0",0);
+    Resource("Canyon/Media/TD621/ArenaTurbo1.EDClassic.Gbx","",19029,"329f0f7a3e66f8456e6ee89d748cc25533b9067006f0937336c05cd13b846646",0);
+    Resource("Canyon/Media/TD621/b80f90a92ee994.Solid.Gbx","",204646,"39b51a5c5212c98f497fb19fd48a7799bcccaf2cff7e98847a91427f2415214a",0);
+    Resource("Canyon/Media/TD621/93fe6850779d46.Solid.Gbx","",82199,"790e46e83c61a5b711ab916f9e26242202689a6813b1107bf09c933e5ec770d3",0);
+    Resource("Canyon/Media/TD621/ArenaTurbo1SlopeUp.EDClassic.Gbx","",20163,"f66e462eb033186782330d15e9df3a2d3976d2105921b718d84cef1f12f5d021",0);
+    Resource("Canyon/Media/TD621/f0404797b7edf0.Solid.Gbx","",204670,"5f3fb8071cbf547a3cbc7d8fcf8e6abaa8d5f80263497ddecea5cb7d4161b334",0);
+    Resource("Canyon/Media/TD621/45360c2034cc0d.Solid.Gbx","",82211,"20a8c6a36c315c19e5e6478f8080b1cbc0b6ac63339091ff95ae27e71af85d79",0);
+    Resource("Canyon/Media/TD621/ArenaTurbo1SlopeDown.EDClassic.Gbx","",20175,"93a4f7208dd0b4ccd5c8e2f5b1c3e7ddd4638ffc6c1aed87cff371092fd82c39",0);
+    Resource("Canyon/Media/TD621/36e91148f76ad3.Solid.Gbx","",22743,"4e4db6a7d4db378e885a668e36ed7e8a20920a81b0f3fabb717e0430065863cc",0);
+    Resource("Canyon/Media/TD621/ArenaTurbo2.EDClassic.Gbx","",19031,"fc94665ba918c78d7170701391b19dd221f719229f248fd1f3430b9ed78ae372",0);
+    Resource("Canyon/Media/TD621/4a59f154d422a4.Solid.Gbx","",795981,"b28e07698ad594811f006c911e21bc700b7a3571b7c34c63c2dba3f66a43169f",0);
+    Resource("Canyon/Media/TD621/da756ca24e5656.Solid.Gbx","",560685,"b14c85890b10f2a8b479044c02e2acb67e7453827f9e0831b4f2c114905b79cc",0);
+    Resource("Canyon/Media/TD621/RoadMainTurbo.EDClassic.Gbx","",18624,"2f1c8ad3228eee86c64d0fefe7710f96af4b5dc0953e6f9237a9b00ff9bc51af",0);
+}
+void TDCatalog80() {
+    Resource("Valley/Media/TD621/3f8f98b2cbe808.Solid.Gbx","",586574,"febfaeeb165b289696944f9d768012352e11cc6b19e66a5d3d75590a4b7245fa",0);
+    Resource("Valley/Media/TD621/fe14b558760b68.Solid.Gbx","",624837,"0304f4ab55304bac63b4d7e68c589a097d7ae04d7fe7aa3ed0ed20029cae3341",0);
+    Resource("Valley/Media/TD621/RoadForestLargeTurbo.EDClassic.Gbx","",19377,"59bd4f4c8520bfc6487806bd99b47ba077ca47a6ee8e528dac5c4296b8de5472",0);
+    Resource("Lagoon/Media/TD621/03c42a12103880.Solid.Gbx","",607754,"b6e9bb6b88738c37857f2efad4600b57254c7992d2b708110149769d0b748095",0);
+    Resource("Lagoon/Media/TD621/FreeWayTurbo.EDClassic.Gbx","",18510,"5567a2223953888caea70a232c140d5e654479c9fc9e8240a8b2aab7b5dcdadf",0);
+    Resource("Lagoon/Media/TD621/4fb7230b8e2608.Solid.Gbx","",819687,"8736feb0c1a2cee15f897307dc25ab618743ed7c97c90d970cfefb31e37a776b",0);
+    Resource("Lagoon/Media/TD621/RoadThemeParkTurbo.EDClassic.Gbx","",18532,"fa398e0b3485a4a91c2cb8474fe8734796c2ed20eb37709cf4705e2b07af69c3",0);
+    Resource("Canyon/Media/TD621/e92b9aaf4784b5.Solid.Gbx","",849987,"52eeb485adbaf823057479007fcb9b0e97938557cd493ed8e9c5f709070d8a08",0);
+    Resource("Canyon/Media/TD621/3e1a087f67f1b7.Solid.Gbx","",806,"2e3ccafae8487706e689ef7e8279ce2bd1a8bc561409ecb2d2115c84440325b4",0);
+    Resource("Canyon/Media/TD621/38b7d83dd73553.Solid.Gbx","",595423,"5e68a7af6287c3c62b6fe57bc54b422077f42a61ad1bba4b72b28e250125c54f",0);
+    Resource("Canyon/Media/TD621/49258c0279d069.Solid.Gbx","",803,"bd94916af0bdcaa9091ef80014fad6be566099ac999fdd40951524ea74c0366b",0);
+    Resource("Canyon/Media/TD621/RoadMainFinish.EDClassic.Gbx","",18830,"9d6c4dd05a564efb3acd51f080efedbf9154780cff93305133ea855125d223c3",0);
+    Resource("Lagoon/Media/TD621/4a2a8f0b96f799.Solid.Gbx","",607775,"da45d00abe9e421e6a787f1c131c635c69643f81048891ebb99a33bf01548f44",0);
+    Resource("Lagoon/Media/TD621/FreeWayFW.EDClassic.Gbx","",18495,"7ff650e9cfc3966983f0d87290406a2cf17816b56c496e10b5ed2dae6f5e2aec",0);
+    Resource("Lagoon/Media/TD621/93e70d16e75e6b.Solid.Gbx","",743702,"71126440259cac7b7aeacc6a21833cdf057183c0baf23c2f17093996ca932950",0);
+    Resource("Lagoon/Media/TD621/d8bd687f3294c3.Solid.Gbx","",659170,"57f4ae3381aa58b96036d907ea2c2103b9032e6bbf68eb27b475d930fd4524f1",0);
+}
+void TDCatalog96() {
+    Resource("Lagoon/Media/TD621/RoadMainTurbo.EDClassic.Gbx","",19166,"b2c9d636ea77aa959f18a2fd019b0290914c805c15c8f1413943799224eac78e",0);
+    Resource("Valley/Media/TD621/1ac2a6f4a58779.Solid.Gbx","",706562,"917dfa9e4c64d63da9e843523c33e5b97131ef832e5edbbf477cc0b37b79a1fd",0);
+    Resource("Valley/Media/TD621/b15ad865f1d96f.Solid.Gbx","",804,"2c94551b051a4d56cfaa8600e7d4819971c42067e1841521a33d0c397ee10b89",0);
+    Resource("Valley/Media/TD621/7c4e111783ae36.Solid.Gbx","",762281,"d6ec94e8e9db98b7e5053937363bf9d75eb3ecdb5b8b64edaf86f32a28a1073a",0);
+    Resource("Valley/Media/TD621/Road4WayFinish.EDClassic.Gbx","",19154,"218cbd708cb9f2bd19101c81016c73ebd596173092258ec9ccd17daf7e31ad7a",0);
+    Resource("Valley/Media/TD621/fe00a272ea9b5c.Solid.Gbx","",579779,"47866bed521edf6131d3de69990cb9b578ec6eeedbaeb4ceb4a1d4c020c4d1e3",0);
+    Resource("Valley/Media/TD621/bb634e67dadc47.Solid.Gbx","",603743,"adc2ba36ee1338b9e767e7084bac38499a54c6e4258fa35c76fcc76ec57a2773",0);
+    Resource("Valley/Media/TD621/Road4WayTurbo.EDClassic.Gbx","",18992,"9eee435c08bd9f9b90d35cff67651081f4692e9b45dedc81c26787e01236717a",0);
+    Resource("Valley/Media/TD621/b88078b6785e26.Solid.Gbx","",548079,"e5b2f8a2fd925c310d08ad1cee049a4ea6a6ac46739b8621ab4c371955b401e8",0);
+    Resource("Valley/Media/TD621/5594702113dfe0.Solid.Gbx","",532810,"57a0e684f3f91cda45cbce774aa077d5949d113a1bf589536313319981d65ecf",0);
+    Resource("Valley/Media/TD621/Road2WayTurbo.EDClassic.Gbx","",18992,"45a6d81226c00bfc2ea5aaaad3519620aaaa84b86863c9a3393d11fd8803bda1",0);
+    Resource("Lagoon/Media/TD621/910186d9ff223a.Solid.Gbx","",903490,"00f2ffc8cd85bc837aff0e4848e1e95a714c34faecc369e3dfb61552e0585cb9",0);
+    Resource("Lagoon/Media/TD621/91181c024ab17e.Solid.Gbx","",705,"ccdcdd4fc62c28c52379912015d33a5732979fb79283513f9d0fc3cff641d3d9",0);
+    Resource("Lagoon/Media/TD621/FreeWayFinish.EDClassic.Gbx","",19071,"ac3818a2251d985533e9cb90123856419e27d221087cc607bff98ff207fc45fa",0);
+    Resource("Lagoon/Media/TD621/RoadThemeParkFlip-Turbo.EDClassic.Gbx","",18464,"ae9d08a917ce8f55c505dc81398be78c9cf6f269a6b051804f037a0045d746e4",0);
+    Resource("Canyon/Media/TD621/8defdde3bd91c3.Solid.Gbx","",340440,"013a4d120b33984ad210812d38f06fb402696de1e3eb7aeb0b8d0984d6a00679",0);
+}
+void TDCatalog112() {
+    Resource("Canyon/Media/TD621/08870de2673d55.Solid.Gbx","",799,"78b26d4c6e3ab4d9ec22ca7bc33dda2fc4a761e2360206f70652bab4042193bf",0);
+    Resource("Canyon/Media/TD621/d6ff4b6856bc1d.Solid.Gbx","",799,"5614397b696f4dade2364a379c581851cb66519c9f5e1b83b1a9c9819d305ffc",0);
+    Resource("Canyon/Media/TD621/ArenaTunnelCheckpoint.EDClassic.Gbx","",18914,"94813ce1e3ac3794c6b35ec6335e873038a2b4ba649c4c7be6ebb71bc7862fc8",0);
+    Resource("Canyon/Media/TD621/a59d138527090f.Solid.Gbx","",816952,"c593be9355bc8bf85c5cd9946dbc35a97b0590c527ef8447e5bcf86532364c1a",0);
+    Resource("Canyon/Media/TD621/216476ec3b21bf.Solid.Gbx","",755,"1a68b2b8378560bd89ae6fb56481bb81caea1fcac55cd62f83ee30de06b8ede3",0);
+    Resource("Canyon/Media/TD621/1ba502f541d692.Solid.Gbx","",799126,"32a97377930eeeac2d829bb3ad28afdfd1a7dd05ba0c61af8fdf02bb771607d1",0);
+    Resource("Canyon/Media/TD621/ArenaFinish.EDClassic.Gbx","",19326,"3d2074c8b6c6398003dca191b6df2a861b9b1a25565c270ea1dac36f038af46a",0);
+    Resource("Canyon/Media/TD621/ef229fa3ad28f4.Solid.Gbx","",664319,"72d740a78003a3aa70246f55eba577975b70e3f67c3271d7b70681c2b401bc55",0);
+    Resource("Canyon/Media/TD621/5754fadbd5bed3.Solid.Gbx","",713567,"7e350202d4ccc2bb11df049f317f3e163dbd56006f4edb9e72a346c6c940e063",0);
+    Resource("Canyon/Media/TD621/RoadRaceTurbo.EDClassic.Gbx","",18704,"61836f96d552c8c7784002bf0cebcffac4b1dd3aaa4190e97e1c011c63cefc30",0);
+    Resource("Valley/Media/TD621/3be03656404f7b.Solid.Gbx","",586635,"0eaac7bcfdeed5dc4f081af95623439a9d64f586498b961d72c69228d41e5b22",0);
+    Resource("Valley/Media/TD621/0d5b16ef516a87.Solid.Gbx","",624898,"91a52ab2983cbfad23e05bb139e65a2f3f614960873dffb668b05eb95e2c9c92",0);
+    Resource("Valley/Media/TD621/RoadForestLargeFW.EDClassic.Gbx","",19963,"8f6a3448ea3255599106969a8fe6427104e2f0fbfded03f8764a7385a5e8725f",0);
+    Resource("Canyon/Media/TD621/bef7b0a6503313.Solid.Gbx","",619759,"c512e5a9f1d58e87d87b314e85e5db239e09932eef47f243b6c4005b956a083b",0);
+    Resource("Canyon/Media/TD621/7663268a392d37.Solid.Gbx","",800,"953ce8adea94018f495aed46a8553bd0851b189e17d711f9b929009e7d45a25d",0);
+    Resource("Canyon/Media/TD621/ArenaCheckpointBase.EDClassic.Gbx","",19349,"9e239c57af9138166c03eaa25e073e8a3492fecc0c11fcfe66d6c29e8062ef5c",0);
+}
+void TDCatalog128() {
+    Resource("Lagoon/Media/TD621/1a98d93cf9ac03.Solid.Gbx","",607090,"be08cfc6fadfcc372feaaeba11ad6334a4f48f8f6ac15c5ad729d89afc5f3926",0);
+    Resource("Lagoon/Media/TD621/RoadTunnelTurbo.EDClassic.Gbx","",18269,"97ee6c22b3e3b96d46fb377d1cf27d6c813a1e2494332d5b99a666cdd6d22bcd",0);
+    Resource("Canyon/Media/TD621/6b89125b36ee2e.Solid.Gbx","",1037720,"f86960c7c1f1546f08274e96c28ff41d8495ef9287eeb0fddbbd9364fbb3b3bf",0);
+    Resource("Canyon/Media/TD621/68c9e01496df4e.Solid.Gbx","",1018703,"ae370234a8a41ef5ddba861b0f23cd8cfc3a47183e909fab51f5a32279c5aeeb",0);
+    Resource("Canyon/Media/TD621/ArenaStart.EDClassic.Gbx","",19334,"c087db7115fc90182394ee84d09e623aac7990a3d438a9972c594c196df7c065",0);
+    Resource("Canyon/Media/TD621/727a001c5816f6.Solid.Gbx","",960451,"e6314252bbb30f572490e5adaf79824cc93bf34f4f4ac1743e21f191110694a9",0);
+    Resource("Canyon/Media/TD621/40ceb1cbfb3f81.Solid.Gbx","",782304,"9460841fc80e4dce955a0d01ea564bba175656bb78325c6bc575b02bc1644404",0);
+    Resource("Canyon/Media/TD621/RoadMainStart.EDClassic.Gbx","",18795,"5fe19734657f43e7cc64e9b6ccad247b4f0982a02b5be4ba5030129310fa544d",0);
+    Resource("Lagoon/Media/TD621/a036b63e6c5415.Solid.Gbx","",624540,"78e14afc51b97caa2e2b8daacbfd612a615cf63955873ef64e00d80a15eccd85",0);
+    Resource("Lagoon/Media/TD621/HighWaySlope2TurboUp.EDClassic.Gbx","",18566,"0b83cbd63cb7fd857a6064e503041bac7244ef9b00ba0903a1d5cf03683e64a8",0);
+    Resource("Lagoon/Media/TD621/e8313461d4a6d2.Solid.Gbx","",650673,"48e3a551b6802d51d050d07aa2edcc99e9daa2e9bc0356d8866a232ad00ec2df",0);
+    Resource("Lagoon/Media/TD621/db39fc32d33e0c.Solid.Gbx","",806,"3f1583b49ef5baf9a5a2d1aa35abc43643baebd37ad6c52082afe46993b657dc",0);
+    Resource("Lagoon/Media/TD621/RoadTunnelCheckpoint.EDClassic.Gbx","",18516,"18ea58cea3458c151fd9a4d6db52646e41239c8df3070a4d3b447ebe8ff5d91e",0);
+    Resource("Lagoon/Media/TD621/0cbea1cbeb41a5.Solid.Gbx","",1070649,"7d88daa706de7062d2df9a98ec056921dd04aebbd4578dd3a2ce3db5f3b24a48",0);
+    Resource("Lagoon/Media/TD621/1ea4c5035ef6b1.Solid.Gbx","",707,"d084d9fd6c4862e8b06a86a08d6094feffc887d07ff2c9dee7f9d81192ac2597",0);
+    Resource("Lagoon/Media/TD621/FreeWayStart.EDClassic.Gbx","",19005,"7d711f735cd412595825e46d21aa8cd3661701675da004d850c40dd1748e310c",0);
+}
+void TDCatalog144() {
+    Resource("Lagoon/Media/TD621/30ca49483fec43.Solid.Gbx","",621484,"31fe12db0ca033bb5151a1f753868a5b85233b4dce8b4e4f4353ba440b2e1e7c",0);
+    Resource("Lagoon/Media/TD621/HighWaySlope2TurboDown.EDClassic.Gbx","",18578,"24f9c201229da6a3968c30a497ae7e2c393e14abeac5ee697d300a9827029428",0);
+    Resource("Lagoon/Media/TD621/4db443bb400e8e.Solid.Gbx","",607756,"2aaea99e8fb3cd23e3a06cc6a83bfbe7696338c3ce6cd1b1c61c59a9226fbfb7",0);
+    Resource("Lagoon/Media/TD621/FreeWayTurbo2.EDClassic.Gbx","",18563,"5706680bd992871def6ec7b2e8498acbb82c91fc634591af2f08fca48bd374c7",0);
+    Resource("Canyon/Media/TD621/f69dedbeda4a41.Solid.Gbx","",665791,"543c4c1c76943e093eaaf3ba12a95178b7dba26bf72c1645909076a91c4fd2cb",0);
+    Resource("Canyon/Media/TD621/4f19744a4305ee.Solid.Gbx","",714991,"bd2aee59361eaa276e3ca68c69bebad6f3deaf77bc1b5a4eb8f311683fde6acb",0);
+    Resource("Canyon/Media/TD621/RoadRaceTurbo2Mirror.EDClassic.Gbx","",18741,"2863d53c939cbafa65abc1f471473299d5fbbb7105b04fce049451d8e9887da8",0);
+    Resource("Lagoon/Media/TD621/66c97579c8ab00.Solid.Gbx","",819690,"1a9e97ced19605fc07815155e0a5586b48047ef4e9cf8a7177a8346961e37bc0",0);
+    Resource("Lagoon/Media/TD621/RoadThemeParkTurbo2.EDClassic.Gbx","",18451,"174e9b3f6e550df31266340c7d2abd896ac2c1197a22618f6167ca11f3ccd7fb",0);
+    Resource("Lagoon/Media/TD621/de11808349009b.Solid.Gbx","",743723,"f1deaf391c7b404383a38aee01b9de96da936756c31931abb5ef4bbe0a298c57",0);
+    Resource("Lagoon/Media/TD621/2377274729ae0d.Solid.Gbx","",659191,"2bafa4b7e9cea0fd19fa39cdf1d2a2d82301e15b899ba2f248b33bdbcb4d100e",0);
+    Resource("Lagoon/Media/TD621/RoadMainFW.EDClassic.Gbx","",19059,"17b22c119a2953cfb4e8956ff784a40ef1ba8d1f0e69c6ff7363f9182c9ccb7b",0);
+    Resource("Canyon/Media/TD621/17419c84bcb1cd.Solid.Gbx","",801385,"a7726de76aa25d75f2edb4cdea6a7a07ef9f2ca8694a0c0f7c4c2809740e5e17",0);
+    Resource("Canyon/Media/TD621/ccb926f0f2d09c.Solid.Gbx","",805,"b673e771d38c952f785c7dbc80121bbeb238b0c9f6ebe0f2b9af3bf3bb53b297",0);
+    Resource("Canyon/Media/TD621/522157ce67a563.Solid.Gbx","",844472,"f391a7d509280065d7f5bbdbaa719710c121a8e1e2609bdb58a02fe0b6156164",0);
+    Resource("Canyon/Media/TD621/c8210b74167349.Solid.Gbx","",802,"15de00fa093205555b64b38689eacbcfca51cc4ddf0974f3d950d242581eb195",0);
+}
+void TDCatalog160() {
+    Resource("Canyon/Media/TD621/RoadRaceCheckpointMirror.EDClassic.Gbx","",19062,"ba8898ea8b4f4cbdad99d842f93f78873100a5e4c9e8a247feecc11c3cc07c79",0);
+    Resource("Lagoon/Media/TD621/f8b9f30847fae4.Solid.Gbx","",648679,"c5afcc4e997bbba7ec3334b46339712793e531f23e28f8a71d9cc3e991b0dc93",0);
+    Resource("Lagoon/Media/TD621/a80df052d50f8e.Solid.Gbx","",715,"30bb205852fe471247cf5de467c053be82f682337aa1fb48b344f772129e649d",0);
+    Resource("Lagoon/Media/TD621/RoadThemeParkFinish.EDClassic.Gbx","",18751,"0df907b05370571c1695ae1cdba14f6d94746f8ed868c81428b15bd7764832eb",0);
+    Resource("Lagoon/Media/TD621/2dd1b0e632f0e9.Solid.Gbx","",645338,"20eef4c1d62b7751b132c85e204dcac48593b4bdd2cd1d67d0788181902dc7a4",0);
+    Resource("Lagoon/Media/TD621/4aae803f5f5f62.Solid.Gbx","",791,"f6fb8fe4d88b17055a21a6e603a878bbd04f3ed363ed3027f556535c371d2cb9",0);
+    Resource("Lagoon/Media/TD621/beab641efe08b2.Solid.Gbx","",651968,"3880cee4bc9aa3f99e4519e53ca8277c320a10f93bf95eff95c56d052cf79bf8",0);
+    Resource("Lagoon/Media/TD621/RoadMainFinish.EDClassic.Gbx","",19219,"16ae9e96df93358e6d1ebb34bd49b908b62c022541b9fa29326320bea849733c",0);
+    Resource("Lagoon/Media/TD621/b1021ae864e712.Solid.Gbx","",641444,"923fca4a3292306f8205e14a8c105f06ef02d73e4da0973514b5ac4bf422fbf9",0);
+    Resource("Lagoon/Media/TD621/81c1f99f9088f3.Solid.Gbx","",719,"be23b6335a711355f8822da00c644b75103d8e187f6f9b8236c6e1f6bd7cc04e",0);
+    Resource("Lagoon/Media/TD621/RoadThemeParkCheckpoint.EDClassic.Gbx","",18775,"31baa82ff872beb5ceff593fd4d8cbe76ddc26656aa73567494877bb9e6160ed",0);
+    Resource("Valley/Media/TD621/0eb6783dd66f62.Solid.Gbx","",678578,"ee05ceb94212159a645bca637868d2fa69a7f099bc9959e7241b15427d9ebeb4",0);
+    Resource("Valley/Media/TD621/bb87ba16152ee8.Solid.Gbx","",741047,"c9a84022f515763579e2717e578f6a827664e88e6462a434a35073781a79db90",0);
+    Resource("Valley/Media/TD621/Road2WayStart.EDClassic.Gbx","",19163,"a6abff836eeac08f46116d1de6365ed643b978c89e0bf26458d83c79f98c095f",0);
+    Resource("Canyon/Media/TD621/0519ed40213627.Solid.Gbx","",749248,"cf7b835beb5f654ae77999246b81434757129c740e99feb797c38e8c19421436",0);
+    Resource("Canyon/Media/TD621/cfb309e1433651.Solid.Gbx","",2427,"ab4e86b9f681e9b745f2a8ccb0079645df151cbbfb208afbf4dee8a5d1c0df51",0);
+}
+void TDCatalog176() {
+    Resource("Canyon/Media/TD621/RoadCaveCheckpoint.EDClassic.Gbx","",18787,"0cb1376b8c8128fee97f7f0e275670b72196aa95eb2c0c0c5d595d92545d18b6",0);
+    Resource("Lagoon/Media/TD621/191dfe5fec8657.Solid.Gbx","",788287,"a87377815efd3e77ba98e790778f5ddf2c7858df48223bb77baf5bff0b7957e0",0);
+    Resource("Lagoon/Media/TD621/929efb397babb5.Solid.Gbx","",748498,"a3221ba083c064c65387232f10b2782dbbd01d6931f9d49a563d2fb29dfd346e",0);
+    Resource("Lagoon/Media/TD621/RoadMainStart.EDClassic.Gbx","",19872,"df16b4f092484eef7a007425913329f1ff2d830490645a547426449e41143454",0);
+    Resource("Valley/Media/TD621/09ea77afdc086e.Solid.Gbx","",551029,"18f320cf3bcbf3972ed8e82f7fa3310b72d131e912db8fceabca5bc2578c3040",0);
+    Resource("Valley/Media/TD621/c58c7fee5b0b1f.Solid.Gbx","",797,"531faa6ba7dc377edc5e578ffcafdee13a3841c562c97e7daec0f90110543083",0);
+    Resource("Valley/Media/TD621/e69d930fcc38ce.Solid.Gbx","",563157,"43fde31e535623a09cfcb4c5b829ac7e56b9605519cd044abf2c984fa189f4bd",0);
+    Resource("Valley/Media/TD621/a53bb8f896ad95.Solid.Gbx","",805,"0ff939bc17bfc1841dc3b2bc9573dff41da34c2ee976f0163968e23182fcf1db",0);
+    Resource("Valley/Media/TD621/Road2WayCheckpoint.EDClassic.Gbx","",19064,"13868b668c0a6bb2e194b806b93b6b80670242869c1d6dd486b285381a6cdc7a",0);
+    Resource("Valley/Media/TD621/7eccc9b0e937b6.Solid.Gbx","",533051,"739d8680c12027303015ad89ae49a649d94bd49c17e5dd8515ac13cdd50e786b",0);
+    Resource("Valley/Media/TD621/8978a044dbf11f.Solid.Gbx","",795,"27b2074bee50517afdf4835d30c3fa3136e3eed5c10ae3921b00f5b50fcc3496",0);
+    Resource("Valley/Media/TD621/0217a034071d24.Solid.Gbx","",600693,"dbaa7e0454d4ae25b6c15c55ca4462cca55a87ee2fcfaf5f4cd51fb71fc4dae8",0);
+    Resource("Valley/Media/TD621/79111682778cf2.Solid.Gbx","",792,"b7f2b90944ab8657fb031bd0246ac6970016f1c6cdb41440c539ed0ff8efa42c",0);
+    Resource("Valley/Media/TD621/Road2WayFinish.EDClassic.Gbx","",19198,"a8b0ed8d35805f6fe37230759eff8f6e643dadfa8880eb3e4228893efd107db0",0);
+    Resource("Valley/Media/TD621/8777de9e769b41.Solid.Gbx","",907434,"b2acedb307f57ca3e21ff33419ee942bc5d4531f267eaedea9e4786dd18f0152",0);
+    Resource("Valley/Media/TD621/50bb3f75522382.Solid.Gbx","",958954,"c599d02bc79b75ce597c4e0aef9bd873216b0eedc15ee42ad8e14fa3ad9c7e12",0);
+}
+void TDCatalog192() {
+    Resource("Valley/Media/TD621/Road4WayStart.EDClassic.Gbx","",19163,"078b4cc73676670a12660668c78080c83b6e2eb504c8a8672b8d1a25fdad8670",0);
+    Resource("Canyon/Media/TD621/baecda4a599c6e.Solid.Gbx","",671022,"4ea3bda15d0537d32ecc390f729a52c5b6a77c34b711608facb144f4d33586de",0);
+    Resource("Canyon/Media/TD621/feba941f81d1b9.Solid.Gbx","",800,"48578aec36f7e08a28a27b08692ff0da7ab6b603df8f1fc2bdae61be8d7a570b",0);
+    Resource("Canyon/Media/TD621/OffRoadCheckpoint.EDClassic.Gbx","",18414,"f49e33ca9b92805d39878d3313a6949d00f2b298a7d4787db49f7a6e32f5e698",0);
+    Resource("Canyon/Media/TD621/59dd9802bd82b1.Solid.Gbx","",664321,"51e5769e1d22844608cea7d2116c01fd78d24744886aa613aeff74dd5a238dc2",0);
+    Resource("Canyon/Media/TD621/6198636cf5726f.Solid.Gbx","",713569,"05c5518d0d4e5d04c45951835aaacb4c5d547ce2902e70b130580ec7777baa41",0);
+    Resource("Canyon/Media/TD621/RoadRaceTurbo2.EDClassic.Gbx","",18711,"94e1f78aa3efb9759e51ce4a5d2f4d8b862314d4b7a3dfec7499e123163c43e7",0);
+    Resource("Canyon/Media/TD621/1769b60670ef6f.Solid.Gbx","",834432,"45b3414dee108348c84849f04b76b9046cc03cc18ce81e54c0540394f446c1bf",0);
+    Resource("Canyon/Media/TD621/8024fdf3ab8269.Solid.Gbx","",822,"be6470754383130fd512d10d1a0cd22010f0e9c573c439ec2bf2e5ed4b8a5018",0);
+    Resource("Canyon/Media/TD621/RoadCaveDoubleCheckpointRight.EDClassic.Gbx","",18899,"1b7c2e5bde1daef5e740bdc763de7ccda0bec2a6f9503baaa543cbb10bed7891",0);
+    Resource("Lagoon/Media/TD621/cb9b71dc74c995.Solid.Gbx","",743704,"de032e3aba780d46ff4a71063eb36ec7ed72ca6b2b091a0caa1d9df32f99ec35",0);
+    Resource("Lagoon/Media/TD621/32be1706d809ff.Solid.Gbx","",659172,"1b8794ec70681f72f135bae2ee68efdb752d2c0b212e30759c6804d18dc35e98",0);
+    Resource("Lagoon/Media/TD621/RoadMainTurbo2.EDClassic.Gbx","",19172,"30fe90f0138d9464b8ce40a95985acceca20749a53ed8df3a75ad23f28cfd462",0);
+    Resource("Canyon/Media/TD621/b78d1d6d5d1d3d.Solid.Gbx","",365600,"24b5ddd732c1ff516f4a836c8d39709061454e0e93acb3a51cef379f7e6a61e2",0);
+    Resource("Canyon/Media/TD621/a387dc7c79beab.Solid.Gbx","",11083,"954633f276414e77c0af776fccd8d5de14a77ffa1c7797f4ff7aa71e48496ddf",0);
+    Resource("Canyon/Media/TD621/56d01faa58b3d1.Solid.Gbx","",2424,"12a5b2afd14e8221312affa313fed0bbfa99fc7b7fce01a4114b89f6200791bb",0);
+}
+void TDCatalog208() {
+    Resource("Canyon/Media/TD621/78d877ee8afd26.Solid.Gbx","",340201,"5598aa39afc4887d06af5f93789b2e312e0d1a78edb6683e7f716fe81033ab75",0);
+    Resource("Canyon/Media/TD621/ArenaTunnelStraightOpen2SidesCheckpoint.EDClassic.Gbx","",19004,"850619774c19b0b5ac9162b18b2d88555cc5b1e823386effc3159d4f82792081",0);
+    Resource("Canyon/Media/TD621/ca029158d41426.Solid.Gbx","",800947,"a6cccbd5abbe40bb8516c6ae5996b7a8d52f68507985a53a6640f7d789d7a686",0);
+    Resource("Canyon/Media/TD621/0ceae47d1ab131.Solid.Gbx","",799,"09a46099796ccf8ba92bca2f0ffeb47520c8444c676a88221237fd4110ced2e8",0);
+    Resource("Canyon/Media/TD621/f66b5953f4ee85.Solid.Gbx","",844208,"6e5bad8ec8a6aca2ce889e0a8a5debdaa5636cca5b59756d007a27dd1572b5ea",0);
+    Resource("Canyon/Media/TD621/9b986f9c6aa838.Solid.Gbx","",796,"3ce16b255d9c7454763b08c939ebc31c5a31ddad48dd50e773162a0d42cde7a1",0);
+    Resource("Canyon/Media/TD621/RoadRaceCheckpoint.EDClassic.Gbx","",19032,"c03cea37107908217364f5759ae656bc50ad9bc3c009be1201d25b31df9604be",0);
+    Resource("Lagoon/Media/TD621/280592e65260eb.Solid.Gbx","",795226,"b438092204aff3adc529aa6509d11d39f359f71b41ff05fb6213f4580744983c",0);
+    Resource("Lagoon/Media/TD621/539d150d7e1dc2.Solid.Gbx","",717,"0146ad2b421ea9a3e93545e37a740a633bf6a636cfeabbe6add88daa07c0a993",0);
+    Resource("Lagoon/Media/TD621/RoadThemeParkMultilap.EDClassic.Gbx","",18763,"f013ef79b3424fa22f0d767c32237218af3db9d6aee58f63b566c3a6cc549942",0);
+    Resource("Lagoon/Media/TD621/74ed1dcc7d5773.Solid.Gbx","",913839,"be7d1323f5471a66655adda4bef9796987255cb1686466506ee14376f5980841",0);
+    Resource("Lagoon/Media/TD621/RoadThemeParkStart.EDClassic.Gbx","",18789,"7d2b3a0b633fcb8873e711c1141e8dccaafb8fa9779e89aadd473d2381e9adcb",0);
+    Resource("Valley/Media/TD621/1220336c43af24.Solid.Gbx","",477294,"817cda9e82c6f25c7cabf8b6165cb0c89b20eb7dc0b4803705e0584e96b32bd5",0);
+    Resource("Valley/Media/TD621/TunnelRoad4WayTurbo.EDClassic.Gbx","",18244,"141bd94ab399295076a85028e5087d919ffe7124c8c6cb54609bab1aa0243b56",0);
+    Resource("Valley/Media/TD621/1f85b893ee4c6e.Solid.Gbx","",532862,"7dcf97d1ef62766ba63a29b7cecbc8ba11ebcf524152c682160419927eab8395",0);
+    Resource("Valley/Media/TD621/Road2WayTurboUp.EDClassic.Gbx","",18456,"332eff3a7fcc49f505ec5267bc755a12c57aee490be63c2c1116decb4bbd1214",0);
+}
+void TDCatalog224() {
+    Resource("Valley/Media/TD621/412f195f5df8dc.Solid.Gbx","",615790,"daba1cc13a3493347dab318a41cc3ca135c58aa6b67832b8559f2242a8586afa",0);
+    Resource("Valley/Media/TD621/42a9be1104fc14.Solid.Gbx","",832,"484cc036664d8d499fb60ea479bad3252d66baee44abbb0cf39177a8b5dd2164",0);
+    Resource("Valley/Media/TD621/TunnelRoad4wayCheckpoint.EDClassic.Gbx","",18520,"91fc2cea6e498e884aeb3726f63896175cc8238a2a19e5a58d41573ca8f7cea4",0);
+    Resource("Canyon/Media/TD621/6504092be0a8c8.Solid.Gbx","",769753,"2c6681d3fb743487024f1ca032dda970580e53877f406967f7168e560d1746b5",0);
+    Resource("Canyon/Media/TD621/3cf3a39d943063.Solid.Gbx","",810,"ff131c08036364fd4cea1ddb9be7bdc6e1f4d1d8852a5d22041973c9489a3bd1",0);
+    Resource("Canyon/Media/TD621/de807ffdc91d34.Solid.Gbx","",579681,"e7de130907eb3df05014d0e378c51f7c6c87e8a92a9039dd31ecf2043b929cb9",0);
+    Resource("Canyon/Media/TD621/6e3010ae413798.Solid.Gbx","",807,"7bb98a9a6dbedf2ffe165f78ea1c74e650df298689867c8efe87d1dbd1a75693",0);
+    Resource("Canyon/Media/TD621/RoadMainCheckpoint.EDClassic.Gbx","",18937,"f37489ef54c11f1015b83b6dd549dfea9c02cd1dd711c9f3cdffd373cf1f1431",0);
+    Resource("Lagoon/Media/TD621/5e5586f16d0956.Solid.Gbx","",607092,"fc63a9c8613d9635204aaf8e6a612b2d051f8e2f3a3e019fd7a37a702f8963d4",0);
+    Resource("Lagoon/Media/TD621/RoadTunnelTurbo2.EDClassic.Gbx","",18275,"293f4c5734f8fd7307c54aba37bb177b0003635bfc053314dab1f058b5711c7e",0);
+    Resource("Lagoon/Media/TD621/86a3c1972e197d.Solid.Gbx","",564387,"4885b494f50575aedd4e439d0348e8da9ccc7e45040b55cdf9909f9794348fec",0);
+    Resource("Lagoon/Media/TD621/RoadTunnelTurboUp.EDClassic.Gbx","",18735,"d6501245925c2e4b23adc0a46e3c31baec64aa06140ba7863c4f3e3836da1bca",0);
+    Resource("Valley/Media/TD621/295c8d720512c2.Solid.Gbx","",548344,"b78a1471e1a56db407675ec9192c379ea46c578d83f761ef7ca0ef3e6167284d",0);
+    Resource("Valley/Media/TD621/85bdaf1c137c5f.Solid.Gbx","",533171,"368bf7cec3033c3071a6b6af895e9bfb1eb2364c2780b77750c8228fd47dbb2b",0);
+    Resource("Valley/Media/TD621/Road2WayFW.EDClassic.Gbx","",18893,"ad5aab01978214fd8e170770a48099502f8f1fc5c16db24c7f6dc4faeb69c744",0);
+    Resource("Valley/Media/TD621/099f20ca9e924e.Solid.Gbx","",603515,"7f705229f5dd53ef16e5e5059eb44e848d7a2dca125e027d1a74017bd8a0c640",0);
+}
+void TDCatalog240() {
+    Resource("Valley/Media/TD621/Road4WayTurboDown.EDClassic.Gbx","",18464,"ee01d821318e4ef4b0f539d2773d15137b695d58c33988b94817c89745afcc39",0);
+    Resource("Canyon/Media/TD621/715bd4afb8db54.Solid.Gbx","",721529,"61387746155c24abbb55dac14bec6dd878a757f3a7b60db6e1e7885bcd481066",0);
+    Resource("Canyon/Media/TD621/d97f41008f8bd7.Solid.Gbx","",811,"b8e0b9cb546b2e2235bbf4b46ec1cb4ec9c29bf8b0c1480cbf76041dd362b341",0);
+    Resource("Canyon/Media/TD621/440ecc93963d1d.Solid.Gbx","",628592,"63af719273264b8e8a5ececf36f4cc5e71080b940e87c6c602b6c31ada05313b",0);
+    Resource("Canyon/Media/TD621/ArenaCheckpointSlopeStraightRightAir.EDClassic.Gbx","",20019,"13eb172ed19a26c93d139f2a0480a70c2a61e73eecde14935fc03cc9363267b5",0);
+    Resource("Lagoon/Media/TD621/8a2fe8487cf106.Solid.Gbx","",650633,"4c05d541c25b5b9b26fa457a345d2dc504251fc82ad816a1d1fcb36d5f9ceae0",0);
+    Resource("Lagoon/Media/TD621/792bfe17a6fd57.Solid.Gbx","",810,"d0a097b299c30d4656b7914cdfe62967a36c13b2ea1f850f847c77ec9b92da00",0);
+    Resource("Lagoon/Media/TD621/RoadTunnelCheckpointDown.EDClassic.Gbx","",18996,"7fb16684a13f34b0f3ada91feeb682fa8c266962da2ce8ca16334cd364735466",0);
+    Resource("Canyon/Media/TD621/f23c2ca558a4bd.Solid.Gbx","",791064,"5f4e55e2eb521aefbf5288acc80d901a25c2ca1ab85dab1de32f3ae8b739ff1a",0);
+    Resource("Canyon/Media/TD621/8ee38126ee9973.Solid.Gbx","",823,"ad841edc3111cc8b597f3a2b64460a0b15ecec3462acde6e12fbeaf2cc129f1a",0);
+    Resource("Canyon/Media/TD621/RoadCaveDoubleCheckpointCenter.EDClassic.Gbx","",18873,"19e7f36156bf9522c64972f432e2ad36d734fc6417ddeb69eadb80feabb89a39",0);
+    Resource("Canyon/Media/TD621/51ef274a11d0ba.Solid.Gbx","",660808,"5b1f416f76f76a1b4aa02e9f6730ea8426559077314b1e722bde309794415f60",0);
+    Resource("Canyon/Media/TD621/b73044557cf3c9.Solid.Gbx","",710056,"fa2b1dbfb1c4445f00bfef25c06a2272e7637e913e685b57806ee591e924335e",0);
+    Resource("Canyon/Media/TD621/RoadRaceFW.EDClassic.Gbx","",18594,"3be1087fcfbed18b970b96def94f9d25a699fc7e2010e135fe95dbba5d1a3d10",0);
+    Resource("Lagoon/Media/TD621/7aec8b1fba9314.Solid.Gbx","",621486,"782a5dc5d43aec6cc36ea3b9299182ef8bd79636aa81dac2332be22425292300",0);
+    Resource("Lagoon/Media/TD621/HighWaySlope2Turbo2Down.EDClassic.Gbx","",18584,"217372165c44f3e781a24d303c81ffeb2f4b094b5d7c2c0d28e3cb1cce4bd385",0);
+}
+void TDCatalog256() {
+    Resource("Valley/Media/TD621/5c5bc49decb571.Solid.Gbx","",726120,"2d6bc93733bb077b3b56d3f71e881c4c792753eafa02daa0ee3fdbbd7e933cc5",0);
+    Resource("Valley/Media/TD621/978d2891f98bca.Solid.Gbx","",808,"7910f4160ff3e8ea397d6c34d7abbc569e816e9dcad0b11bd7e6debc5bd678e7",0);
+    Resource("Valley/Media/TD621/bc26752d99066e.Solid.Gbx","",732987,"710af9ceb275fd687e8add8890d771103c77d49433894d5e5d20c8116d1ca2d6",0);
+    Resource("Valley/Media/TD621/Road4WayCheckpoint.EDClassic.Gbx","",19321,"dc6b90c3f39424dc0b30508e57283bf88dac50faceb1976507675e7c0d3a63ac",0);
+    Resource("Lagoon/Media/TD621/f32d83fa287d34.Solid.Gbx","",621505,"24fa4908b64a8447e9e962317c1acf58adc6f9333fc2e1fe807541e6d037b195",0);
+    Resource("Lagoon/Media/TD621/HighWaySlope2-FW.EDClassic.Gbx","",18485,"1f167bd641df7b20dec0fa57aec70f9fcff18e1c33dbefee4e0d4f0fc48bda36",0);
+    Resource("Valley/Media/TD621/42b4dad6142d6e.Solid.Gbx","",673112,"f1a9ac49981ba74b1d0d254f64c65a1865c72b99723ca68655fb00bc4a49d90b",0);
+    Resource("Valley/Media/TD621/d8140607461590.Solid.Gbx","",806,"23c256353cf4a2d3697f44b61dd2472f4eee45029aa9de689aedfb2726732331",0);
+    Resource("Valley/Media/TD621/RoadDirtCheckpoint.EDClassic.Gbx","",19222,"7948d646335a48f7e7a5e031fd0bdc1d4171398f08e77f20645294e6f9154f3f",0);
+    Resource("Valley/Media/TD621/08d8bb7c674194.Solid.Gbx","",533074,"7598707baba90a98762fb1579e1f010b37dfa48d2b2937ac6386fa4e8c130a76",0);
+    Resource("Valley/Media/TD621/Road2WayTurboDown.EDClassic.Gbx","",18468,"bd15ebbc7f4abe26f62a7a1ba0ebee3abe8f8cfc12cf8637e245dd49e765c40b",0);
+    Resource("Canyon/Media/TD621/211ec0cc38cf6e.Solid.Gbx","",22755,"b9df4bc5a48c252d9fb8a44eeac36ecf981b91364b2de39fd9cadc9981c006ca",0);
+    Resource("Canyon/Media/TD621/ArenaFreeWheeling.EDClassic.Gbx","",18975,"88e50c7507f6c0f5a7ad0ef94985e6409d2c1c41f20384b78946b53135e93643",0);
+    Resource("Canyon/Media/TD621/4c5f14b52ebc16.Solid.Gbx","",1662174,"34c9ef89c95cd6e862ea02b4f03215679d7bb587245942320466dc4dacb3abfa",0);
+    Resource("Canyon/Media/TD621/cfbb0ddf3584e9.Solid.Gbx","",1105,"f7ba189f1e400903b5a0581e43ce2eb06d3fe73a4bc360b3beb6fa4547f556e1",0);
+    Resource("Canyon/Media/TD621/RoadCaveDoubleCheckpoint.EDClassic.Gbx","",18837,"d99122656c3f64cffe12bc2bc41bf919c5526e2f02104f2aca320d4f641a1124",0);
+}
+void TDCatalog272() {
+    Resource("Canyon/Media/TD621/ec41235ee2beef.Solid.Gbx","",829706,"3b9d812519a44e71c25b2775446778244b6ab33ce66edd40c9752ba3cdbcb976",0);
+    Resource("Canyon/Media/TD621/6775ea5b81e233.Solid.Gbx","",821,"d0427f6b6626697da0618dc31b029ff39ecb7e6ee9ad94d32e7f0d8c89c4d5c9",0);
+    Resource("Canyon/Media/TD621/RoadCaveDoubleCheckpointLeft.EDClassic.Gbx","",18894,"f5b21ece510105599cae7682d32136f179585f6296d9f502791ec71522593df6",0);
+    Resource("Canyon/Media/TD621/278ffa0231a47b.Solid.Gbx","",782350,"050c67eec7629e2920efc4fc25d2e0d304d53de52a69edc7cd0aef5cc87ecee7",0);
+    Resource("Canyon/Media/TD621/dc07ade7e62b13.Solid.Gbx","",2379,"4f37626359d493feadd7149a95e43fa5e5dabc7ff1ab4a6ed1e809bfd98ab9ab",0);
+    Resource("Canyon/Media/TD621/RoadCaveFinish.EDClassic.Gbx","",18763,"650aa660bff508d605a2904bb05d515b2c412e3c350d8c69563b6fff5b29c77e",0);
+    Resource("Canyon/Media/TD621/d8e5c8f65f900d.Solid.Gbx","",794519,"64bf1ee729890c5ff99eefe8ae5bb57cc37afef53d3659d3fb00f794f121df6c",0);
+    Resource("Canyon/Media/TD621/4de5202da94515.Solid.Gbx","",801,"cb1ddbcc1a03f955bbcd50781dba8c7ab9406e2c883384e743c8999f563b2732",0);
+    Resource("Canyon/Media/TD621/a03903fc3bcff1.Solid.Gbx","",862461,"b1d68546f696f5878c5b3b985a017938705938120778b302f11fc883e32af081",0);
+    Resource("Canyon/Media/TD621/9321720982e234.Solid.Gbx","",798,"be94a0f32d1980856b97fa9d74a2efef67e6d08e022a620c70f47ef9348eabf0",0);
+    Resource("Canyon/Media/TD621/RoadRaceFinishMirror.EDClassic.Gbx","",18894,"66f8a3bea0af1c709981c6ab9f640d7da74e3300bc6721531b6f97fe2f2a47a2",0);
+    Resource("Canyon/Media/TD621/b58b09d5ababdd.Solid.Gbx","",1230278,"723b2c01c2e4425bf401868425d7e8778ddc5d9db80ce76d5355bdde55befe3c",0);
+    Resource("Canyon/Media/TD621/7b416a7d0f3fcc.Solid.Gbx","",1245886,"f30231cc2c393529350b88a635995551335ba106d4d7449ca813939460c2fb2e",0);
+    Resource("Canyon/Media/TD621/RoadRaceStart.EDClassic.Gbx","",18827,"43e03eccdb7b5f0e4d511ba92ab09010d129f1d1dd3d771f65df20996adcd7c5",0);
+    Resource("Canyon/Media/TD621/2d71a9ac36de80.Solid.Gbx","",1231578,"c2fb912428d955e799484768f0d38ed5e17b8858587c388919fc9eff91049fea",0);
+    Resource("Canyon/Media/TD621/82ddc7f4423e39.Solid.Gbx","",1248428,"ab10e2f0b9d510505fcfa4c946d741db455bf5804891c1de8aeb361fe907e54d",0);
+}
+void TDCatalog288() {
+    Resource("Canyon/Media/TD621/RoadRaceStartMirror.EDClassic.Gbx","",18864,"2e26cff1b30d5daef4c11673dc89ce3b8d89d3692f174dde7437d36872825b80",0);
+    Resource("Lagoon/Media/TD621/40ee607ccc6122.Solid.Gbx","",1036903,"446af62ee75fe2731e656f151b692fe7d9f4c76781727cec4cd0cc947bc14ff3",0);
+    Resource("Lagoon/Media/TD621/8bab80dd049294.Solid.Gbx","",809,"24776f64fa9e2870bfd980b49d0c250974811fc543f17ba8d1f928c401835f30",0);
+    Resource("Lagoon/Media/TD621/ArenaCheckpoint.EDClassic.Gbx","",18697,"966adf82a2cf44795257c9f659787ff1383b80f164161918e4ab13ef5477475f",0);
+    Resource("Lagoon/Media/TD621/c7b810b8e190ae.Solid.Gbx","",986335,"2e791cd2cd365ac0eb57a375e9b8d8e4d545c1c72664135b79d7f80d142b81c5",0);
+    Resource("Lagoon/Media/TD621/FreeWayMultilap.EDClassic.Gbx","",19055,"b9b98a8c34a9cbf7e486b5d3f25798d6b1254d8057cf53b6be82e3c99c08e43e",0);
+    Resource("Lagoon/Media/TD621/RoadThemeParkFlipFinish.EDClassic.Gbx","",18731,"fc2061bca4a2d1930313bd84e0936f04eae5708b2174ea7cf03a9d7a99ae9313",0);
+    Resource("Lagoon/Media/TD621/9529a831874ad6.Solid.Gbx","",564215,"95d04d30ad7c25e07617d69276891df0db74d02975fe08a7c0b535714cb83f0e",0);
+    Resource("Lagoon/Media/TD621/RoadTunnelTurboDown.EDClassic.Gbx","",18747,"6eac52534dcf9e50c3a66fe0c06e663618dbee21ff3518ea7babed0b6a6e94dd",0);
+    Resource("Valley/Media/TD621/cca565b3140824.Solid.Gbx","",707176,"5b53ffe5685d1b8e43ba364597619bdcfc07d50e56e44243044971b2d29f20ee",0);
+    Resource("Valley/Media/TD621/189a3ff88c4df6.Solid.Gbx","",813,"e6c1e1d501d9cd86e37302549704f2a610f7ee33c82ecbcac4ed66fb841ba5af",0);
+    Resource("Valley/Media/TD621/e0547b9d37e69b.Solid.Gbx","",699350,"871852597d3a328fa399848b38ad792449da4ca1d05389b1109a67223810766b",0);
+    Resource("Valley/Media/TD621/RoadForestLargeCheckpoint.EDClassic.Gbx","",20545,"a488ea2d6ac052816d58eb9b57387b72a19b68c70ac781b7a4954bb160914c0e",0);
+    Resource("Lagoon/Media/TD621/7e90b1df000f90.Solid.Gbx","",773512,"6eded709d3708812a49a262aaec6ee1102155b941250a1593836f93fa73c3223",0);
+    Resource("Lagoon/Media/TD621/b7f7aeb65ff321.Solid.Gbx","",728,"f8e72071729fffb70b09410cfff8baa5cd92ad714385060a00a686c0fcab6d4f",0);
+    Resource("Lagoon/Media/TD621/RoadThemeParkWall-CheckpointUp.EDClassic.Gbx","",19212,"277643b73f607ff73a79b43ec3a53c1e05c6b9f44d64c73d7b4b40f24ac508a0",0);
+}
+void TDCatalog304() {
+    Resource("Canyon/Media/TD621/3b0b9fdc1dfe65.Solid.Gbx","",662278,"0077bc609f7250e7cd3a5eef2417f500b65af72ef180caf17eff86ec5afe7578",0);
+    Resource("Canyon/Media/TD621/8c61fc8c012860.Solid.Gbx","",711466,"f3f908f1357705144979ea63033f3191da013582b7c3bc24cf8c1901d3b57e09",0);
+    Resource("Canyon/Media/TD621/RoadRaceFWMirror.EDClassic.Gbx","",18618,"99d9543c7c6a8588833439b9f5f63b5cde990504eacd01abf08b61f091caafc3",0);
+    Resource("Lagoon/Media/TD621/43b86715d95f0c.Solid.Gbx","",741616,"348e52976637d683b3d3d000cba868c3a7b030d5246cc5d4e6983314e8d5c08c",0);
+    Resource("Lagoon/Media/TD621/1fed7507f4f5d7.Solid.Gbx","",709,"dae7ac0d9cb84027c41f670cf057e41e7de80d4ddcd8e469a6ea972f9f797c30",0);
+    Resource("Lagoon/Media/TD621/FreeWayCheckpoint.EDClassic.Gbx","",18921,"e7efdce73f9ecc04544401ac8dbc0c22e3cbfedbd75d60b7062c3336104922eb",0);
+    Resource("Lagoon/Media/TD621/RoadThemeParkFlip-Turbo2.EDClassic.Gbx","",18470,"25a3e47baebfb869cd6102bddf7b43536c075d0873d858aa27e5357bd6128789",0);
+    Resource("Canyon/Media/TD621/5b999b98ede183.Solid.Gbx","",733264,"ff771c903c7f99fb64fca1c8ba28bc440599b3a4df3c5844e26ba5aed52fdcb5",0);
+    Resource("Canyon/Media/TD621/3c72ea16312c08.Solid.Gbx","",810,"bc90571cef6e77be0ce0cf87f5260a1b7586b365a9b3108a81cd19a41697522f",0);
+    Resource("Canyon/Media/TD621/831f7b6c3c2842.Solid.Gbx","",615637,"8a80051ec51f8e70cfad5a3d5231ecfc8672588d6736d0787051b99703855ab2",0);
+    Resource("Canyon/Media/TD621/ArenaCheckpointSlopeStraightLeftAir.EDClassic.Gbx","",19985,"f9a2343f3dfd0a0070b93852dd21fa890c49783d14d048b8da619e5c0437c4fa",0);
+    Resource("Canyon/Media/TD621/e727bde84ff5db.Solid.Gbx","",204672,"dc9b09be7c00c559cd54fc7dfe3f3e8f72a3ce0a7e82c6150a9d37adf5138882",0);
+    Resource("Canyon/Media/TD621/5b251a25f15293.Solid.Gbx","",82213,"59dd6b243d8152c1ab03aa0fc81230537e2c92b0148786c655936ccefc73e367",0);
+    Resource("Canyon/Media/TD621/ArenaTurbo2SlopeDown.EDClassic.Gbx","",20177,"7877d1d1f95df022ceab0f2519204ca1e39c31b8a0c4addaf8736709578c8a12",0);
+    Resource("Canyon/Media/TD621/17d2ef7102186f.Solid.Gbx","",204648,"4e55c1e6fe6b6f5adf721575a75f53e1031c4bd7904eb636be3fe1d768908e66",0);
+    Resource("Canyon/Media/TD621/f7ba4e19a5d05c.Solid.Gbx","",82201,"aa2f0844ae47355e511a63de4c92748679615aab5741117ed372ae8a1828b576",0);
+}
+void TDCatalog320() {
+    Resource("Canyon/Media/TD621/ArenaTurbo2SlopeUp.EDClassic.Gbx","",20165,"aa927cf3e899c530e0c831363f82bba4583a8a9c3c7f5d05f147130685368fbb",0);
+    Resource("Canyon/Media/TD621/19c4f78f99d6ee.Solid.Gbx","",869175,"a2e22bd3b31814e44c420338daf6f2f189eb665d1d76f16e0eceb6841abc48ec",0);
+    Resource("Canyon/Media/TD621/512d4ae840fd50.Solid.Gbx","",769,"37ce35b197aea60d5b9c0a007f9309ee56c33a7b5bc6c9526a09bf099b986bb2",0);
+    Resource("Canyon/Media/TD621/RoadHill2CheckpointLeft.EDClassic.Gbx","",18897,"9a0e9e4ea6c69da802a59adc2050718cf5ef5e95a5a602652c4887deeea6bcf1",0);
+    Resource("Lagoon/Media/TD621/7d8c5d4d213e2b.Solid.Gbx","",1075799,"92c425537e0f7c202dfcb12b8f10a33ff37a41233e5b0e5e7c6af2edda9ad62c",0);
+    Resource("Lagoon/Media/TD621/2fb60aa2e039b9.Solid.Gbx","",813,"00090bc8e3088dd67f61bb2f93ef88b74376d46ebfa7ed722069095cc5ccd9ac",0);
+    Resource("Lagoon/Media/TD621/ArenaCheckpointDown.EDClassic.Gbx","",19134,"94177966bdfff2e0c7061c86de7c5b46e636a2383fa00a17c162436d04b0487e",0);
+    Resource("Lagoon/Media/TD621/693fd3cdfc4ecf.Solid.Gbx","",1305213,"57715dab538079c4e6adfa5303d3eba1eeb8f61f553bf7b6db179c198c26c134",0);
+    Resource("Lagoon/Media/TD621/cc69605e564ee3.Solid.Gbx","",815,"1c660c51c77db6f8a7c183b443f52125fa4bfd9cceb83c9dfca591608c4f9491",0);
+    Resource("Lagoon/Media/TD621/ArenaLoopCheckpointV.EDClassic.Gbx","",19117,"e74887eb17528d1aef31d83e851f39c71533d127d3a73b03b204e163ed7efd9f",0);
+    Resource("Lagoon/Media/TD621/e28ffcc78733a9.Solid.Gbx","",616476,"d83e76b3ac95e4a3e3ac7cf845c4cf5cfc902f231682f5c234a9b1eca2fe3042",0);
+    Resource("Lagoon/Media/TD621/2e4e58571b96bf.Solid.Gbx","",807,"cff31943150d889869946f93cd57f1007852789e4ce11704f6d7d7e441133dd6",0);
+    Resource("Lagoon/Media/TD621/HighWaySlope2CheckpointDown.EDClassic.Gbx","",18876,"88435d190c9f9dccdeeffcc572d194d919b81ecd8e706d87b11df969ef84eeca",0);
+    Resource("Lagoon/Media/TD621/1afc1dc94cf707.Solid.Gbx","",621534,"867307190ecfbed95751b61a946bafa6597a59fa762e5620116d6a93d2f75a50",0);
+    Resource("Lagoon/Media/TD621/HighWaySlope2Turbo2Up.EDClassic.Gbx","",18572,"1527db01cab83aabdca04467220ee62e214b968374a6f6f5eb062559a220bdcf",0);
+    Resource("Lagoon/Media/TD621/588d9e014c1376.Solid.Gbx","",620697,"1cbbbf8ba5b18a53d44e493a370e3396ff6e3dce6d8133a132dd34792f6a0520",0);
+}
+void TDCatalog336() {
+    Resource("Lagoon/Media/TD621/HighWaySlope2TurboLeft.EDClassic.Gbx","",18665,"ab3d583d1bd035f9779a8ada2ed888fe9a0684f7199b9e59d066dc3d8dc38ffc",0);
+    Resource("Lagoon/Media/TD621/2b80611200f1cd.Solid.Gbx","",862773,"02312f25cf003c20b7941d4a991d2272aeb74ca5be7f65915ff97e221f51793e",0);
+    Resource("Lagoon/Media/TD621/LandCheckpoint.EDClassic.Gbx","",18704,"bc7153f7d7199584988767fe5f4ac893c805d3cfcd9d254a5acb278b144d8c00",0);
+    Resource("Lagoon/Media/TD621/e87f0c0de54b73.Solid.Gbx","",871983,"9f836a65299e52a596c5a8b9aceb69a4697d8972b27b652a7941ee4359e38faa",0);
+    Resource("Lagoon/Media/TD621/8e41359e4901dd.Solid.Gbx","",715,"f9585d4f5a674200807794106585f28c3cdd8490900e10059a95e96fc7f6b61f",0);
+    Resource("Lagoon/Media/TD621/LandHillCheckpointRight.EDClassic.Gbx","",19147,"4d5acdcfc119a07696dac6126376efe6906d12cd90abaf4f00e2862f9ea1bc2f",0);
+    Resource("Lagoon/Media/TD621/29457338b542cb.Solid.Gbx","",839152,"9cd904b69cb65011a51747b8f4eb21b769b3b65c062a531ef6d4d5f86d6c04ed",0);
+    Resource("Lagoon/Media/TD621/653ce426416b7d.Solid.Gbx","",795,"61c75cdacaa00386b677d7fd0f55cf09ada668978cf2e120415248ae626ee3f0",0);
+    Resource("Lagoon/Media/TD621/30a13abc93b34b.Solid.Gbx","",755164,"3cc624024783178f31be060f3360081604ab3f6b28f1e2b7bd3e5ffac0747027",0);
+    Resource("Lagoon/Media/TD621/RoadMainCheckpoint.EDClassic.Gbx","",19342,"6f7cbe2a680fcc1a1307a09f7434b7b44ddd10724be0ef70555b95394562e95e",0);
+    Resource("Lagoon/Media/TD621/RoadThemeParkFlip-Checkpoint.EDClassic.Gbx","",18603,"d4d3503e2db398036dbed91d9d60e3d3ee39f21c5f3ee521cf15dd465b74f693",0);
+    Resource("Valley/Media/TD621/1bf63b2d60dab0.Solid.Gbx","",834609,"dd6acc0d8c3fbeccec2bd020150c476845ca12f06d66a9af4023083271e3c8d6",0);
+    Resource("Valley/Media/TD621/8de41291620786.Solid.Gbx","",772,"a552b1b566a685bb696d04ff4f2bd10bcd37731aaf26569ba10667b3a3bb8db7",0);
+    Resource("Valley/Media/TD621/f1a72658faffe6.Solid.Gbx","",821675,"df5e55a8877470862b0376f36da556b049c8e76f7a3878978fe1b55998177039",0);
+    Resource("Valley/Media/TD621/ArenaCheckpointParkRoofBaseAir.EDClassic.Gbx","",19311,"23ade39be47358356a85afc392a7c6eedc350679bd40e00e41ffb37edfe41388",0);
+    Resource("Valley/Media/TD621/7322186243a16d.Solid.Gbx","",603420,"87282f979c14b913a9f3623d8a96060d8bedffc62ff34f85d7e8575463c683ed",0);
+}
+void TDCatalog352() {
+    Resource("Valley/Media/TD621/Road4WaySlopeFW.EDClassic.Gbx","",18361,"8edb5f48dedd44e8363bd3f9aeebece614988f53e729fa43ba0c8f22b1e72fd1",0);
+    Resource("Valley/Media/TD621/d281ae9e99cf2a.Solid.Gbx","",603847,"8fb04bc81ef1ec7c1e249d65408006b4d8f75fa3b84372b7b13ecbf4069b8394",0);
+    Resource("Valley/Media/TD621/Road4WayTurboUp.EDClassic.Gbx","",18452,"308044b44d7949656321deb3d57390bffdbf05b9dc45818a646a8ec5d1f772e9",0);
+    Resource("Valley/Media/TD621/b88b7e2ec38931.Solid.Gbx","",483985,"9d3d56aedd3c2374cbe15b9ac3db20a970efeca41db22fecd1b48cf240389a72",0);
+    Resource("Valley/Media/TD621/TunnelHighwayTurbo.EDClassic.Gbx","",18244,"a857bf63c8e5196bc64217cad502df65cf71be0f6e92adf66f910456e3fe89b3",0);
+    Resource("Valley/Media/TD621/c4e32e613a3c2d.Solid.Gbx","",477315,"250cea58f8bdf0a7f4c2759caa60fbe6edd21d0c3542c0eaeaa8d14a2972919d",0);
+    Resource("Valley/Media/TD621/TunnelRoad4WayFW.EDClassic.Gbx","",18145,"5682068082c6180a8e01be9986b718fa55936df27063463d52e38a19a68228bd",0);
+    Resource("Valley/Media/TD621/fdbb3f021a3db8.Solid.Gbx","",477262,"bceeb9de716fc4910cb5a116b44a49be0700dc31fc756a2e59e42d4675acbf9a",0);
+    Resource("Valley/Media/TD621/TunnelRoad4WayTurboDown.EDClassic.Gbx","",18501,"afd6bc230d0bfcff0e171f7d55a6396b526ca1f463ef109fbc6339d857b892d6",0);
+    Resource("Valley/Media/TD621/593aaa7bd7ba7f.Solid.Gbx","",477422,"cb2639cc97b760ff3d3dbee654af0cdce0cd2d712d43b4974af1d3337650d8ab",0);
+    Resource("Valley/Media/TD621/TunnelRoad4WayTurboUp.EDClassic.Gbx","",18489,"2e470264e23022994855a1c64ffb480a8c31ca57dd49c33f42c31d07bdf0691d",0);
+    Resource("Canyon/Media/TD621/cf5aa1424ba08f.Solid.Gbx","",548836,"8b8e43d2154ac2a8128b8b6831bac0df95b785495e2e1a488b32b75618b26761",0);
+    Resource("Canyon/Media/TD621/Cliff12RoadHighTurbo.EDClassic.Gbx","",19029,"47b39181b6af8fbb5cb1f74d36255a4e75411ea72338fe6acb02d172faa0a67a",0);
+    Resource("Canyon/Media/TD621/6e0eb4b2ae8180.Solid.Gbx","",572960,"8cd3bfbcfd340783314e520e36cc408975d81dbdf6e4a19ab3d9e246f3b726f2",0);
+    Resource("Canyon/Media/TD621/Cliff12RoadMedTurboLeft.EDClassic.Gbx","",19029,"47239c64a05e852b09328ee04a2ffe7139d248372f72c4ddefb54e7200955999",0);
+    Resource("Canyon/Media/TD621/7d8d9b4236f3ca.Solid.Gbx","",574802,"05ae4eb55e5489f111bf311e7814f1781c8f25a51e418277021a59ab3ac5ed16",0);
+}
+void TDCatalog368() {
+    Resource("Canyon/Media/TD621/Cliff12RoadMedTurbo.EDClassic.Gbx","",19029,"dbcccdf823d234370b783a60cb6d6c0238084e8ad02d0582cc979fc254659174",0);
+    Resource("Canyon/Media/TD621/ddfaf059a43f0b.Solid.Gbx","",549470,"37897173cb764ab1aef885adf16dcd668670bb296d5be26b7255b17d7ed9228f",0);
+    Resource("Canyon/Media/TD621/Cliff12RoadHighTurboLeft2.EDClassic.Gbx","",19029,"5ce91ee0a554ebc9ba8096fba887a288989b42d2b8e85ded1ddf8bc9cb9a4616",0);
+    Resource("Canyon/Media/TD621/4f8bf34c7a4716.Solid.Gbx","",548608,"f8379b770e76c5db13139b92e4b61f9fccd477ef91dbaa6f03cef328153a23b5",0);
+    Resource("Canyon/Media/TD621/Cliff12RoadHighTurboLeft.EDClassic.Gbx","",19029,"717c11f81fb30d59d7fe3224f0225e742f8c3e9ea8e7a252209deb098d44ff98",0);
+    Resource("Canyon/Media/TD621/028499e5c112fc.Solid.Gbx","",549554,"0d5717ba651dd8b97ac05322d19d543a2818e2405e9d90dd0e2d96a42f39a850",0);
+    Resource("Canyon/Media/TD621/Cliff12RoadHighTurbo2.EDClassic.Gbx","",19029,"6938af9a56c16ba22416cc702a6797ddd70a16e0bf9cf320928337f7d5694987",0);
+    Resource("Valley/Media/TD621/9beb2f4afcca12.Solid.Gbx","",827,"1e832217459f1a8bf4a6ee97132e1eee7c88949072f23c338bf395047302e35f",0);
+    Resource("Valley/Media/TD621/c63a1c6e9bcde4.Solid.Gbx","",823532,"a0dda1c121d1a6a7dac07caff1d33120d43fcbd2d341cfbb47105c63329d856e",0);
+    Resource("Valley/Media/TD621/ArenaCheckpointParkRoofSlopeStraightDown.EDClassic.Gbx","",20438,"8bd51426e7e9492f26509ad89cb937164446cb4e5600f6ad526bfc3845826f78",0);
+}
 void Catalog() {
     Part0();
     Part40();
@@ -1588,5 +2014,29 @@ void Catalog() {
     Resource("Stadium/Media/TDFreewheel/StadiumRoadMainFWTilt.EDClassic.Gbx","",19385,"b513fb8f1cc0adc0d27d69373d022c8b02bfe8149dc48fb9a8e524efb29c2bb5",0);
     Resource("Stadium/Media/Solid/Road/Main/TDFreewheel/TiltAir.Solid.Gbx","",248589,"8fffcaaf6991fba88492a73639e7d9ae68759a80598492ccd74f06b5dd929bdf",0);
     Resource("Stadium/Media/Solid/Road/Main/TDFreewheel/TiltGround.Solid.Gbx","",330273,"8ab292057746db2ca50e0ac39963b2fdc22c65fd09f11af03d93945a39509f7b",0);
+    TDCatalog0();
+    TDCatalog16();
+    TDCatalog32();
+    TDCatalog48();
+    TDCatalog64();
+    TDCatalog80();
+    TDCatalog96();
+    TDCatalog112();
+    TDCatalog128();
+    TDCatalog144();
+    TDCatalog160();
+    TDCatalog176();
+    TDCatalog192();
+    TDCatalog208();
+    TDCatalog224();
+    TDCatalog240();
+    TDCatalog256();
+    TDCatalog272();
+    TDCatalog288();
+    TDCatalog304();
+    TDCatalog320();
+    TDCatalog336();
+    TDCatalog352();
+    TDCatalog368();
 }
 #endif

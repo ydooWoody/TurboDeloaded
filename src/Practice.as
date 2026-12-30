@@ -41,10 +41,12 @@ void Update(float dt) {
     if(!deloadedActive || shading)return;
     auto app = cast<CGameManiaPlanet>(GetApp());
     try { ObserveCopies(app); } catch { CancelWarm();print(getExceptionInfo()); }
+    try { TickParts(app); } catch { RestoreParts();print(getExceptionInfo()); }
     try { TickRoads(app); } catch { RestoreRoads(); }
     try { TickMagnets(app); } catch { CancelWarm(); RestoreMagnets(); }
     try { GateTick(app); } catch { ResetGates(); }
     try { TourWatch(app); } catch { tourArmed=false; }
+    try { CampaignPad(app); } catch { ResetCampaignPad(); }
     try { BoardTick(app); SoloTick(app); CheckReport(app); }
     catch {
         print("Campaign display unavailable. "+getExceptionInfo());
@@ -52,7 +54,7 @@ void Update(float dt) {
         ClearBoard();
     }
     if (pending == "") return;
-    if (ShowCardBeforeLaunch() || AwaitLight()) return;
+    if (ShowCardBeforeLaunch() || AwaitForestCheck() || AwaitLight()) return;
     string file = pending;
     string uid = pendingUid;
     pending = pendingUid = "";
@@ -79,10 +81,16 @@ void Update(float dt) {
         if(grid){TrackLaunch(uid);soloMap=uid;soloNo=selected;}
         string mode=lagoonReady && useLagoon ? lagoonMode : "";
         print("Turbo solo mode "+mode);
-        if(grid && (mode!="" || RoadCounts(uid)!="")){PlanCopies(uid,file,pendingGroup);if(mode!="" && warmUid==""){BeginGates(uid);BeginMagnets(uid);}}
+        if(grid){
+            PlanCopies(uid,file,pendingGroup);
+            if(warmUid==""){
+                BeginParts(uid);
+                if(mode!=""){BeginGates(uid);BeginMagnets(uid);}
+            }
+        }
         if(warmUid=="")BeginRoads(uid);
-        try { app.ManiaTitleControlScriptAPI.PlayMap(grid && mode!="" ? ShadeRoute(file,uid) : file,mode,""); }
-        catch { RestoreRoads(); RestoreMagnets(); ResetGates(); EndRaceUI(); print("Launch failed "+getExceptionInfo()); }
+        try { app.ManiaTitleControlScriptAPI.PlayMap(grid ? RaceSource(file,uid,mode!="") : file,mode,""); }
+        catch { RestoreParts(); RestoreRoads(); RestoreMagnets(); ResetGates(); EndRaceUI(); print("Launch failed "+getExceptionInfo()); }
         return;
     }
 }
@@ -128,6 +136,7 @@ bool HasBoard() {
     return false;
 }
 void ClearBoard(){
+    ResetCampaignPad();
     auto app=cast<CGameManiaPlanet>(GetApp());
     if(app !is null && app.MenuManager !is null && boardOwner !is null &&
        app.MenuManager.MenuCustom_CurrentManiaApp is boardOwner && HasBoard()){
@@ -139,9 +148,145 @@ void ClearBoard(){
     boardPressed=boardAction=0;
     boardDirty=true;
 }
-void OnDestroyed(){RestoreRoads();ReleaseSTM();ShadeRestore();RestoreMagnets();ResetGates();EndRaceUI();ClearBoard();}
+void OnDestroyed(){RestoreParts();RestoreRoads();ReleaseSTM();ShadeRestore();RestoreMagnets();ResetGates();EndRaceUI();ClearBoard();}
 // Let Openplanet handle its own menus and windows. F3 alone leaves the campaign usable.
 bool OverlayHasMouse(){return UI::IsOverlayShown() && UI::WantCaptureMouse();}
+// Only read MP4's bound pads on the campaign layer. The race and the stock
+// menus retain their own input, including on the frame they return to us.
+bool padMode=false,padArmed=false,padPS=false,padBrake=false;
+float padSteer=0;
+int padHeld=0,padFocus=0,padPage=-1,padDevice=-1;
+uint padFrom=0,padStep=0;
+void ResetCampaignPad(){
+    padArmed=padMode=padBrake=false;
+    padSteer=0;padHeld=padFocus=0;padPage=padDevice=-1;
+}
+int PadPage(){
+    return arcade?5:(rewardsPage?2:(tourPage?3:(celebration!=0?4:(showStats?1:0))));
+}
+bool PadStatsItem(int item){
+    if(item==70)return true;
+    if(item==72)return nearestTrack!=0;
+    if(item==73 || item==75 || item==76)return stats[5]==200;
+    if(item==74 || item==77 || item==78)return stats[6]==200;
+    return false;
+}
+int PadHot(){
+    int screen=PadPage();
+    if(screen==0)return 10+int((selected-1)%40);
+    if(screen==1){
+        if(padPage==screen && PadStatsItem(padFocus))return padFocus;
+        for(int i=72;i<=78;i++)if(PadStatsItem(i))return i;
+        return 70;
+    }
+    if(screen==2)return padPage==screen && padFocus==77 && rewardFocus==6 && stats[6]==200?77:97;
+    if(screen==3){
+        if(padPage==screen && (padFocus==84 || padFocus==85))return padFocus;
+        return TourOver()?84:86;
+    }
+    if(screen==4)return 71;
+    return arcadeLive?0:82;
+}
+// Keys 1..4 are left, right, up, down. 5..8 are confirm, back, stats, rewards.
+// 9..12 are previous/next environment and previous/next flag.
+int PadAction(int key){
+    int screen=PadPage();
+    int item=PadHot();
+    padPage=screen;padFocus=item;
+    if(key==6)return screen==5?81:(screen==4?71:(screen==3?83:(screen==2?87:(screen==1?70:52))));
+    if(screen==0){
+        if(key==5)return canPlay?50:0;
+        if(key==7)return 70;
+        if(key==8)return 87;
+        if(key==9 || key==10)return 60+(int(viewEnv)+(key==9?3:1))%4;
+        if(key==11 || key==12)return 1+(int(series)+(key==11?4:1))%5;
+        int tile=int((selected-1)%10);
+        if(key==1 || key==2)tile=(tile+(key==1?9:1))%10;
+        else if(key==3 || key==4)tile=(tile+5)%10;
+        else return 0;
+        return 10+int(viewEnv)*10+tile;
+    }
+    if(key==5)return item;
+    if(screen==1 && key==7)return 70;
+    if(screen==2 && key==8)return 87;
+    if(key<1 || key>4)return 0;
+    int step=(key==1 || key==3)?-1:1;
+    if(screen==1){
+        for(int n=0;n<9;n++){
+            item=70+(item-70+step+9)%9;
+            if(PadStatsItem(item)){padFocus=item;break;}
+        }
+    }else if(screen==2){
+        if(key==3 || key==4){padFocus=97;return 90+(int(rewardFocus)+step+7)%7;}
+        if(rewardFocus==6 && stats[6]==200)padFocus=item==97?77:97;
+    }else if(screen==3){
+        int count=TourOver()?2:3;
+        padFocus=84+(item-84+step+count)%count;
+    }
+    return 0;
+}
+bool PadPress(int key,uint now){
+    if(key==0){padArmed=true;padHeld=0;return false;}
+    if(!padArmed)return false;
+    if(key!=padHeld){
+        padHeld=key;padStep=padFrom=now;
+        // Prevent held confirm/back and simultaneous buttons carrying into a new screen.
+        if(key>=5)padArmed=false;
+        return true;
+    }
+    if(key>4 || now-padFrom<345 || now-padStep<135)return false;
+    padStep=now;return true;
+}
+int PadKey(CInputScriptPad@ p){
+    if(p.B!=0)return 6;
+    if(p.A!=0)return 5;
+    if(p.X!=0)return 7;
+    if(p.Y!=0)return 8;
+    if(p.L1!=0)return 9;
+    if(p.R1!=0)return 10;
+    if(p.L2>.6f)return 11;
+    if(p.R2>.6f)return 12;
+    if(p.Left!=0)return 1;
+    if(p.Right!=0)return 2;
+    if(p.Up!=0)return 3;
+    if(p.Down!=0)return 4;
+    float x=p.LeftStickX,y=p.LeftStickY;
+    if(Math::Max(Math::Abs(x),Math::Abs(y))<(padHeld>=1 && padHeld<=4?.36f:.60f))return 0;
+    if(Math::Abs(x)>Math::Abs(y))return x<0?1:2;
+    return y>0?3:4;
+}
+void CampaignPad(CGameManiaPlanet@ app){
+    if(board is null || boardDirty || boardAction!=0 || boardPressed!=0 || !useBoard || boardFailed ||
+       cardSince!=0 || leaving || job!=0 || restartNeeded || pending!="" || advanceTo!=0 || !Ready(app) ||
+       app.ManiaPlanetScriptAPI.ActiveContext_MenuFrame!="FrameMenuCustom" || app.InputPort is null ||
+       !app.InputPort.IsFocused || app.MenuManager.MenuCustom_CurrentManiaApp !is boardOwner ||
+       !HasBoard() || !board.IsVisible || board.LocalPage is null || boardOwner.UILayers.Length!=1 ||
+       OverlayHasMouse() || (UI::IsOverlayShown() && UI::WantCaptureKeyboard())){
+        ResetCampaignPad();return;
+    }
+    padSteer=0;padBrake=false;
+    bool available=false;
+    for(uint i=0;i<app.InputPort.Script_Pads.Length;i++){
+        auto p=app.InputPort.Script_Pads[i];
+        if(p is null || uint(p.Type)<2 || uint(p.Type)>4)continue;
+        available=true;
+        int key=PadKey(p);
+        if(key==0)continue;
+        if(padHeld!=0 && padDevice!=p.ControllerId){padArmed=false;return;}
+        padDevice=p.ControllerId;
+        if(arcade && arcadeLive){
+            padSteer=p.Left!=0?-1.0f:(p.Right!=0?1.0f:p.LeftStickX);
+            padBrake=p.A!=0 || p.L2>.6f;
+        }
+        if(PadPress(key,Time::Now)){
+            padPS=uint(p.Type)==4;padMode=true;
+            boardAction=PadAction(key);
+        }
+        return;
+    }
+    if(!available)ResetCampaignPad();
+    else PadPress(0,Time::Now);
+}
 int BoardHit(int x,int y){
     if(cardSince!=0)return 0;
     if(board is null || boardDirty || OverlayHasMouse())return 0;
@@ -156,11 +301,16 @@ int BoardHit(int x,int y){
 UI::InputBlocking OnMouseButton(bool down,int button,int x,int y){
     if(button!=0)return UI::InputBlocking::DoNothing;
     int hit=BoardHit(x,y);
-    if(down)boardPressed=hit;
+    if(down){boardPressed=hit;if(hit!=0)padMode=false;}
     else{
         int first=boardPressed;boardPressed=0;
         if(first==0)return UI::InputBlocking::DoNothing;
-        if(first==hit)boardAction=hit;
+        if(first==hit && boardAction==0 && pending=="" && !boardDirty){
+            bool tile=hit>=10 && hit<50;
+            if(tile && selected==series*40+uint(hit-10)+1){
+                if(canPlay)boardAction=50;
+            }else boardAction=hit;
+        }
         return UI::InputBlocking::Block;
     }
     return hit==0?UI::InputBlocking::DoNothing:UI::InputBlocking::Block;
@@ -241,7 +391,7 @@ void BoardTick(CGameManiaPlanet@ app){
         if(m !is null && m.IsPlayable){
             if(!RoadFilesReady(m.MapUid)){
                 ClearBoard();leaving=true;showSetup=true;
-                statusLine="Select Install / Resume at stations to collect the original Stadium freewheel roads from Turbo.";
+                statusLine="Select Install / Resume at stations to collect the original Turbo blocks.";
                 page.Menu_Quit();return;
             }
             pending=OfficialFile(selected);pendingGroup=series;pendingUid=m.MapUid;
@@ -250,7 +400,8 @@ void BoardTick(CGameManiaPlanet@ app){
     }
     if(boardDirty){
         Snapshot(c);
-        board.ManialinkPage='<manialink version="3"><quad id="btn50" pos="-160 90" size="320 180" bgcolor="112F" scriptevents="1"/></manialink>';
+        if(board.LocalPage is null || !board.IsVisible || board.LocalPage.GetFirstChild("btn50") is null)
+            board.ManialinkPage='<manialink version="3"><quad id="btn50" pos="-160 90" size="320 180" bgcolor="112F" scriptevents="1"/></manialink>';
         board.IsVisible=true;
         boardSince=Time::Now;
         boardDirty=false;
@@ -539,7 +690,7 @@ void Snapshot(CGameCtnCampaign@ c){
         try{needRoadUpdate=canPlay && !RoadFilesReady(m.MapUid);}catch{needRoadUpdate=RoadTrack(n);}
         gold=ClockText(m.TMObjective_GoldTime);
         author=ClockText(m.TMObjective_AuthorTime);
-        best=ClockText(m.BestTime);
+        best=ClockText(campaignPB[n]);
         uint code=replayCredit[n-1];
         rtmDriver=code>=10?"Hansen":"PapyChampy";
         raceType=devStyle[code%10];
@@ -632,14 +783,17 @@ int GalleryHit(float x,float y){
 float sc=1,dx=0,dy=0;
 vec2 Point(float x,float y){return vec2(dx+x*sc,dy+y*sc);}
 vec4 Box(float x,float y,float w,float h){return vec4(dx+x*sc,dy+y*sc,w*sc,h*sc);}
-void OnMouseMove(int x,int y){hoverX=x;hoverY=y;}
+void OnMouseMove(int x,int y){
+    if(x!=hoverX || y!=hoverY)padMode=false;
+    hoverX=x;hoverY=y;
+}
 void DrawGallery(){
     auto d=UI::GetBackgroundDrawList();
     float w=float(Display::GetWidth()),h=float(Display::GetHeight());
     if(w<320 || h<180)return;
     sc=Math::Min(w/1600.0f,h/900.0f);
     dx=(w-sc*1600)*0.5f;dy=(h-sc*900)*0.5f;
-    int hot=OverlayHasMouse()?0:GalleryHit((hoverX-dx)/sc,(hoverY-dy)/sc);
+    int hot=OverlayHasMouse()?0:(padMode?PadHot():GalleryHit((hoverX-dx)/sc,(hoverY-dy)/sc));
     uint first=series*40+viewEnv*10+1;
     vec4 white=vec4(1,1,1,1),yellow=vec4(1,.87f,.08f,1),navy=vec4(.05f,.05f,.06f,1);
     vec4 pale=vec4(.82f,.89f,.94f,1),dim=vec4(.01f,.01f,.015f,.64f);
@@ -654,7 +808,15 @@ void DrawGallery(){
         d.AddRectFilled(Box(0,0,1600,900),Theme()==5?vec4(0,.14f,.11f,.52f):vec4(.08f,.01f,.16f,.56f));
         d.AddRectFilled(Box(160,64,4,48),TrophyColor(0));
     }
-    if(arcade){DrawArcade(hot);return;}
+    if(arcade){
+        DrawArcade(hot);
+        if(arcadeLive && UI::IsOverlayShown()){
+            d.AddRectFilled(Box(480,389,640,90),navy);
+            string pause="PAUSED    /    CLOSE F3 TO RESUME";
+            d.AddText(Point(800,434)-UI::MeasureString(pause,bold,22*sc)*.5f,white,pause,bold,22*sc);
+        }
+        return;
+    }
     if(rewardsPage){DrawRewards(hot);return;}
     if(tourPage){DrawTour(hot);return;}
     if(celebration!=0){DrawVictory(hot);return;}
@@ -717,8 +879,14 @@ void DrawGallery(){
     d.AddText(Point(803,620),pale,"by "+rtmDriver,bold,15*sc);
     if(stmDrivers[selected-1]!="")d.AddText(Point(982,620),pale,stmDrivers[selected-1],bold,15*sc);
     d.AddRectFilled(Box(1176,558,264,81),canPlay?(hot==50?pale:white):pale);
-    string playLabel=needRoadUpdate?"UPDATE ROADS":canPlay?"PLAY   "+Digits(selected):"UNAVAILABLE";
+    string playLabel=needRoadUpdate?"UPDATE BLOCKS":canPlay?"PLAY   "+Digits(selected):"UNAVAILABLE";
     d.AddText(Point(1308,598.5f)-UI::MeasureString(playLabel,condensed,35*sc)*0.5f,navy,playLabel,condensed,35*sc);
+    if(padMode){
+        d.AddRectFilled(Box(160,663,1280,46),dim);
+        string hint=padPS?"L1 R1   Environment      L2 R2   Flag      Square   Stats      Triangle   Rewards      Cross   Select      Circle   Back"
+                         :"LB RB   Environment      LT RT   Flag      X   Stats      Y   Rewards      A   Select      B   Back";
+        d.AddText(Point(800,686)-UI::MeasureString(hint,bold,17*sc)*.5f,white,hint,bold,17*sc);
+    }
 }
 void Render(){
     try{DrawRaceUI(cast<CGameManiaPlanet>(GetApp()));}
@@ -889,8 +1057,24 @@ bool showStats=false,statsDirty=true;
 uint celebration=0,celebrationAt=0,shownTier=0;
 array<uint> stats(70);
 uint nearestTrack=0,nearestGap=0;
-uint RankFor(CGameCtnChallengeInfo@ m,uint n){
+// The campaign file can retain an older PB after Single Map. Both use the
+// original map UID. Consult the current player’s native, default-context
+// record only during a campaign refresh. Never set or submit a score here.
+array<uint> campaignPB(201);
+uint RecordedBest(CGameCtnChallengeInfo@ m,uint n){
     uint pb=m.BestTime;
+    if(n==0 || n>shadeJobs.Length || m.MapUid!=shadeJobs[n-1].uid || boardOwner is null)return pb;
+    try{
+        auto user=boardOwner.LocalUser;
+        auto scores=boardOwner.ScoreMgr;
+        if(user is null || scores is null)return pb;
+        uint local=scores.Map_GetRecord(user.Id,m.MapUid,"");
+        if(local>0 && local<3600000 && (pb==0 || local<pb))return local;
+    }catch{}
+    return pb;
+}
+uint RankFor(CGameCtnChallengeInfo@ m,uint n){
+    uint pb=campaignPB[n];
     uint rank=uint(m.Medal);
     if(rank>5)rank=0;
     if(pb==0 || pb>=3600000)return rank;
@@ -908,7 +1092,10 @@ void ReadStats(CGameCtnCampaign@ c){
     for(uint j=0;j<stats.Length;j++)stats[j]=0;
     for(uint i=0;i<200;i++){
         auto m=OriginalInfo(c,i+1);
+        campaignPB[i+1]=0;
         if(m is null)continue;
+        uint pb=RecordedBest(m,i+1);
+        campaignPB[i+1]=pb;
         uint rank=RankFor(m,i+1);
         latestReport+=rank==6?"2":(rank==5?"1":"0");
         NoteGap(i,rank);
@@ -917,8 +1104,8 @@ void ReadStats(CGameCtnCampaign@ c){
             stats[(1+i/40)*7+k]++;
             stats[(6+(i/10)%4)*7+k]++;
         }
-        if(m.BestTime>superTime[i] && m.BestTime<3600000 && m.BestTime-superTime[i]<nearestGap){
-            nearestTrack=i+1;nearestGap=m.BestTime-superTime[i];
+        if(pb>superTime[i] && pb<3600000 && pb-superTime[i]<nearestGap){
+            nearestTrack=i+1;nearestGap=pb-superTime[i];
         }
     }
     uint completed=stats[6]==200?6:(stats[5]==200?5:0);
@@ -951,10 +1138,13 @@ void DrawVictory(int hot){
         if(pictures[n] !is null && full)d.AddImage(pictures[n],Point(x,y+32),vec2(60,-32)*sc);
         else d.AddText(Point(x+11,y+2),full?MedalHue(t*2+i*.09f):mint,Digits(n),bold,17*sc);
     }
-    d.AddText(Point(566,323),white,full?"200 / 200    SUPER TRACKMASTER":"200 / 200    TRACKMASTER",bold,26*sc);
-    d.AddText(Point(full?400:442,365),full?MedalHue(t*2):mint,full?"YOU BROKE TURBO":"ALL TRACKS MASTERED",condensed,full?110*sc:79*sc);
+    string tier=full?"200 / 200    SUPER TRACKMASTER":"200 / 200    TRACKMASTER";
+    string text=full?"YOU BROKE TURBO":"ALL TRACKS MASTERED";
+    float sz=full?110*sc:79*sc;
+    d.AddText(Point(800,323)-vec2(UI::MeasureString(tier,bold,26*sc).x*.5f,0),white,tier,bold,26*sc);
+    d.AddText(Point(800,365)-vec2(UI::MeasureString(text,condensed,sz).x*.5f,0),full?MedalHue(t*2):mint,text,condensed,sz);
     d.AddRectFilled(Box(670,520,260,58),hot==71?mint:white);
-    d.AddText(Point(748,534),ink,"CONTINUE",bold,20*sc);
+    d.AddText(Point(800,534)-vec2(UI::MeasureString("CONTINUE",bold,20*sc).x*.5f,0),ink,"CONTINUE",bold,20*sc);
 }
 void DrawStats(int hot){
     auto d=UI::GetBackgroundDrawList();
@@ -1027,7 +1217,7 @@ CSystemFidFile@ FindStock(const string &in name,bool common){
     }
     return null;
 }
-const string lagoonMode="TrackMania/TDStock11.Script.txt";
+const string lagoonMode="TrackMania/TDStock21.Script.txt";
 [Setting name="Use the installed MP4 Single Map race UI when available"]
 bool useLagoon=true;
 bool lagoonReady=false, lagoonTried=false;
@@ -1056,6 +1246,7 @@ void RemoveStockOne(const string &in records,const string &in path,const string 
     IO::Delete(path);
 }
 void RemoveStock(){
+    RemoveForestChecks();
     lagoonReady=false;
     lagoonTried=true;
     string records="\n"+ReadText(StockReceipt()).Replace("\r","")+"\n";
@@ -1074,7 +1265,11 @@ void RemoveStock(){
     yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt"),"6ad6e3f699992022c3b9abd4cca2af4a0bfff02e65d425feec5693c8dee9544c");
     yield();
+    RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt"),"c8212bda146beb2403de10bf9c00b419888d72f064d5d0a40f5c6d5818b8a996");
+    yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_PairingPad.Script.txt"),"35e86ba55e0a8da9cbb1eef8a94b5740797dd84b10e2246822ff689e702f7a10");
+    yield();
+    RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_PairingPad.Script.txt"),"cb068c70c62b64af5915daa4ea838ff585d655032377985e464f57cd2de6f9eb");
     yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/UI/SplitScreenLibManialinkCoef.Script.txt"),"76ec94ba9ab19bc0dceacf46723008dbb609a3bd91e1fc4982e42e766476438c");
     yield();
@@ -1090,9 +1285,15 @@ void RemoveStock(){
     yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_MenuAfterRace.Script.txt"),"6ab47074e519dbeb8936cfbde2c3b587b71e26d02a3d5f22f954dffdcdb4c0de");
     yield();
+    RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_MenuAfterRace.Script.txt"),"755a87b676dac69338802cfadc526f21fd809755f0243623a20fbde1002a565a");
+    yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_MenuStart.Script.txt"),"d7f45bf4eceeb943ec7a602657f34adbc59d0f3b1c462961f9eb963653f4c291");
     yield();
+    RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_MenuStart.Script.txt"),"7c83068c76786048a3ae9d61003bdb0b3dfe3ceb26e8912c3a2d080a17a96744");
+    yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_MedalSelection.Script.txt"),"9913af18c62003867138236dba27bdc6ac65466e42aada420a8535e6f64848d4");
+    yield();
+    RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_MedalSelection.Script.txt"),"2bf12b51c1f5ba1a2f7d14cde4e1c428705c14f3c1f2d94c2fe68a3c66e107f4");
     yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt"),"cbba80a4c3b957c544adb3b619a7bcdb73266f46e3957245ffdb6c45ce579766");
     yield();
@@ -1104,7 +1305,11 @@ void RemoveStock(){
     yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIPairingPads.Script.txt"),"fd5a00ecc949fa96c9b6880f50d71a833899f00c2bed00209ffd0aa602e22532");
     yield();
+    RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock21/Libs/TrackMania/Ingame/UI/UIPairingPads.Script.txt"),"a35115e5127b97bdac7ab80fa8226365dd732018acd872edc71bd6661df86c77");
+    yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIRewardScreens.Script.txt"),"f3fd47ce4c7f877778a52a402d4c5fdcbdee4dd1e59d4367f6c9a1e0c2126dca");
+    yield();
+    RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock21/Libs/TrackMania/Ingame/UI/UIRewardScreens.Script.txt"),"f3e815813706d4a601918eba1c19e21cc4b75ff6f458049963bca2ef2330cab3");
     yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/UI/UI.Script.txt"),"9c0bccdd909e4619fa8c9afc7150397999fb3be83efc1f9cd942da72f88159b8");
     yield();
@@ -1116,9 +1321,13 @@ void RemoveStock(){
     yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/UI/UICampaign.Script.txt"),"5f2402ab3e792a67e5d034ebac39033600adc54ed5862fc306b580715613c4ef");
     yield();
+    RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock21/Libs/TrackMania/Ingame/UI/UICampaign.Script.txt"),"e4008aeb8b9fe531274b1e6884e41cb3270321e44a39a1442a00294e5b13ea8d");
+    yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/UI/UISequences.Script.txt"),"44a2af96fdb1b7a9d2dd44d61019916d7c77ede678ec5ef53f0483f6df501293");
     yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/TrackMania/Ingame/Game.Script.txt"),"3db91ca50f16aa05a5719ce37e07e47bf117f40fa4c7559f731dda0961d3d7f0");
+    yield();
+    RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock21/Libs/TrackMania/Ingame/Game.Script.txt"),"b6e17661262d243ee33e25fc302c6dc38536b7bc593c89448afc3d30126bc921");
     yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Libs/Nadeo/Common/Components/ListDisplayer/ListDisplayerController_Ingame.Script.txt"),"62a0162cbd69b0318aa5e543e789f283f9b3ae9d2204493f1065be3d07a5b099");
     yield();
@@ -1140,7 +1349,11 @@ void RemoveStock(){
     yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock11/Modes/TrackMania/LocalTimeAttackBase2.Script.txt"),"76d3c9be9435aaa5e3c19000ac50d749028fa2634195ccfd4c3acfe505665326");
     yield();
+    RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Libs/TDStock21/Modes/TrackMania/LocalTimeAttackBase2.Script.txt"),"300b6005138785ed52686289565a62b74d7307e4e2686484a56934b52a104c8a");
+    yield();
     RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Modes/TrackMania/TDStock11.Script.txt"),"629c47e0a73be7a759aeecddeabc9944d84ff4fecfc153f3c052bfa1c2496830");
+    yield();
+    RemoveStockOne(records,IO::FromUserGameFolder("Scripts/Modes/TrackMania/TDStock21.Script.txt"),"fe239d58fee597ba58352c8e8b8e16b4d5e238be2cf15b4b8fd50dd4c0699d92");
     yield();
     RemoveStockOne(records,IO::FromAppFolder("GameData/Media/TNSLagoon03/Ingame/Arrow_v.dds"),"db1083fcab8a5b93aa59450a231f016435549af0386e910dd1f41b2bd6b3e4ec");
     yield();
@@ -1228,6 +1441,7 @@ string StockSource(string key,string expected){
     }
     return "";
 }
+const string stockGoalRules="declare Integer TDGoal = -1; declare Text TDTime = \"--:--.---\";\nif(Map.MapInfo.MapUid == \"rdClvxHy8JgOjrNrEbK4X5Jj7V\") { TDTime = \"0:32.256\"; TDGoal = 32256; }\nif(Map.MapInfo.MapUid == \"4pQoOddIpzHQdtVNLcK3tvNvbo7\") { TDTime = \"0:34.943\"; TDGoal = 34943; }\nif(Map.MapInfo.MapUid == \"GxU3iOGT7Smt_Zs77TZoL8rCCa8\") { TDTime = \"0:28.387\"; TDGoal = 28387; }\nif(Map.MapInfo.MapUid == \"8sHSwzzzjNRUCH5w8T94sUfPZre\") { TDTime = \"0:25.152\"; TDGoal = 25152; }\nif(Map.MapInfo.MapUid == \"7HR4Rv5hCUnOtrtuKSmVy67bcJ0\") { TDTime = \"1:13.910\"; TDGoal = 73910; }\nif(Map.MapInfo.MapUid == \"_yG041avqwhMvYr7BptqG_o4ZE6\") { TDTime = \"0:28.535\"; TDGoal = 28535; }\nif(Map.MapInfo.MapUid == \"rlHkbV9pSPBccx1z1HVk5DwrMri\") { TDTime = \"0:25.184\"; TDGoal = 25184; }\nif(Map.MapInfo.MapUid == \"8M0gG9tU4iabde3J3prTbyM4wn7\") { TDTime = \"0:19.885\"; TDGoal = 19885; }\nif(Map.MapInfo.MapUid == \"UPo3szSC7VUHvBQMPcaLA8P0nMl\") { TDTime = \"0:26.316\"; TDGoal = 26316; }\nif(Map.MapInfo.MapUid == \"6Fy5gErdHMLqZLvHQj88L6XieVl\") { TDTime = \"1:11.968\"; TDGoal = 71968; }\nif(Map.MapInfo.MapUid == \"eCcrPpKsfMIwzKk0MQc7BBUBot4\") { TDTime = \"0:26.473\"; TDGoal = 26473; }\nif(Map.MapInfo.MapUid == \"UZ548IRpA1wX5Tf6Age9mnxg1Gm\") { TDTime = \"0:26.966\"; TDGoal = 26966; }\nif(Map.MapInfo.MapUid == \"SJfPiBMcAZh3BQyZ39SrjzEjz61\") { TDTime = \"0:27.208\"; TDGoal = 27208; }\nif(Map.MapInfo.MapUid == \"1vVNEWkhaxf6Pbd4IkgWTYimIc0\") { TDTime = \"0:17.897\"; TDGoal = 17897; }\nif(Map.MapInfo.MapUid == \"H5ifnHfyB89K_bdSQQMLH8iAEDb\") { TDTime = \"1:26.125\"; TDGoal = 86125; }\nif(Map.MapInfo.MapUid == \"f22AD7faeO4y9m_uoORV0AwKzag\") { TDTime = \"0:26.818\"; TDGoal = 26818; }\nif(Map.MapInfo.MapUid == \"Qw7um9iQoXs1gcd6p6yyzdELwCm\") { TDTime = \"0:26.832\"; TDGoal = 26832; }\nif(Map.MapInfo.MapUid == \"6uDWp2IKnHQFAyNDlqZR5N_dlQm\") { TDTime = \"0:22.765\"; TDGoal = 22765; }\nif(Map.MapInfo.MapUid == \"5ocjGecH6ndTR19tsz_SoH29gXf\") { TDTime = \"0:21.062\"; TDGoal = 21062; }\nif(Map.MapInfo.MapUid == \"UtnxtiGizDCVzfJP_392mfQ7mrc\") { TDTime = \"1:06.764\"; TDGoal = 66764; }\nif(Map.MapInfo.MapUid == \"bjEvsdH1evcZyToEhqc2KVg0eoa\") { TDTime = \"0:21.531\"; TDGoal = 21531; }\nif(Map.MapInfo.MapUid == \"4kJi4x9PTLAdiqM4fCfXPPB8sGg\") { TDTime = \"0:24.546\"; TDGoal = 24546; }\nif(Map.MapInfo.MapUid == \"k_ldRH_nhe3CoUnV1ZhJLFdZk0i\") { TDTime = \"0:20.681\"; TDGoal = 20681; }\nif(Map.MapInfo.MapUid == \"kuHckbBtz9V358dR3CzpP4hCqZ0\") { TDTime = \"0:18.171\"; TDGoal = 18171; }\nif(Map.MapInfo.MapUid == \"9M8RyJrtVjDL3lXiK5NG530nXS6\") { TDTime = \"1:17.028\"; TDGoal = 77028; }\nif(Map.MapInfo.MapUid == \"5sWBvjJfKr5IvtC5RWaSv8okTwe\") { TDTime = \"0:21.268\"; TDGoal = 21268; }\nif(Map.MapInfo.MapUid == \"LpCyy9zinSGoReEUoyuEFKTWZ8e\") { TDTime = \"0:28.558\"; TDGoal = 28558; }\nif(Map.MapInfo.MapUid == \"sCQNGGQsH7IskJ5hzbLTqvOdJ48\") { TDTime = \"0:30.960\"; TDGoal = 30960; }\nif(Map.MapInfo.MapUid == \"HVgVpwJhQCpDk5h0moWcx8R0Shl\") { TDTime = \"0:25.843\"; TDGoal = 25843; }\nif(Map.MapInfo.MapUid == \"Js4o1rScWjD2PQlUaABFLeUrbj8\") { TDTime = \"1:07.205\"; TDGoal = 67205; }\nif(Map.MapInfo.MapUid == \"xcisw1p_aa6M5Tmp8uFcf3hHsph\") { TDTime = \"0:23.653\"; TDGoal = 23653; }\nif(Map.MapInfo.MapUid == \"fDjbGVcMUxVtCREIsQ_tP6Cf8Yb\") { TDTime = \"0:22.968\"; TDGoal = 22968; }\nif(Map.MapInfo.MapUid == \"henG2rvwIqldWA5xUXslzHqPNx2\") { TDTime = \"0:22.956\"; TDGoal = 22956; }\nif(Map.MapInfo.MapUid == \"rxidB0ge8VfpNAzPw_Em2yU3Qz2\") { TDTime = \"0:25.461\"; TDGoal = 25461; }\nif(Map.MapInfo.MapUid == \"s6L92Rb0swZ3Pp_URZybJu7OS6a\") { TDTime = \"0:53.548\"; TDGoal = 53548; }\nif(Map.MapInfo.MapUid == \"0ykfSU0GfbpTQKiOcPjn6oWu73i\") { TDTime = \"0:23.217\"; TDGoal = 23217; }\nif(Map.MapInfo.MapUid == \"AyDRoCpQz0yOpM_JstgHUgtKkx4\") { TDTime = \"0:26.778\"; TDGoal = 26778; }\nif(Map.MapInfo.MapUid == \"Go_VlGNc_jz0cBLbFh4pwQEDIF9\") { TDTime = \"0:17.025\"; TDGoal = 17025; }\nif(Map.MapInfo.MapUid == \"XJWjiRyWxaxq5kvFBSCSxy7D36k\") { TDTime = \"0:27.616\"; TDGoal = 27616; }\nif(Map.MapInfo.MapUid == \"ktePhBgAaIRi5zle_D1tH9bF3el\") { TDTime = \"1:12.578\"; TDGoal = 72578; }\nif(Map.MapInfo.MapUid == \"XUuBzeBgKAx0m6MMstYeTuWZGdb\") { TDTime = \"0:33.051\"; TDGoal = 33051; }\nif(Map.MapInfo.MapUid == \"JxiYDFatjzBr808xEJ65_HnPeG0\") { TDTime = \"0:36.048\"; TDGoal = 36048; }\nif(Map.MapInfo.MapUid == \"AcMRh6x4gYXUXaIb9CDnnER6tVg\") { TDTime = \"0:24.993\"; TDGoal = 24993; }\nif(Map.MapInfo.MapUid == \"xLiIcdqfeDD0uFdt3GeggXEOkuj\") { TDTime = \"0:29.108\"; TDGoal = 29108; }\nif(Map.MapInfo.MapUid == \"rLLj3npQ1D1cEMXZWbfXISizwJ4\") { TDTime = \"2:00.998\"; TDGoal = 120998; }\nif(Map.MapInfo.MapUid == \"NrppF0G4ENEI9_2V627dPZb0Ii6\") { TDTime = \"0:35.495\"; TDGoal = 35495; }\nif(Map.MapInfo.MapUid == \"RiJpMl2LotrqAO7IjGmIY2BOKHc\") { TDTime = \"0:32.415\"; TDGoal = 32415; }\nif(Map.MapInfo.MapUid == \"8TyNQa52fxTJqu2_fW8OEWsxyrj\") { TDTime = \"0:29.898\"; TDGoal = 29898; }\nif(Map.MapInfo.MapUid == \"KmIiEIrVpxz7vTwQH7HYiXzpd0e\") { TDTime = \"0:36.885\"; TDGoal = 36885; }\nif(Map.MapInfo.MapUid == \"jupNQq_K0bdHpApmLTv0wXfbPU4\") { TDTime = \"1:30.314\"; TDGoal = 90314; }\nif(Map.MapInfo.MapUid == \"s6dFCATJeTorAgaGx1GsAw87w7h\") { TDTime = \"0:36.556\"; TDGoal = 36556; }\nif(Map.MapInfo.MapUid == \"qqO6v0Rvm81uUkEjgxBwLKe2V4b\") { TDTime = \"0:29.835\"; TDGoal = 29835; }\nif(Map.MapInfo.MapUid == \"Y10UpwaCJveiJ5z9I0gf9Uezsff\") { TDTime = \"0:32.994\"; TDGoal = 32994; }\nif(Map.MapInfo.MapUid == \"p3W9LavGCme1yzu59V41sCrNRUa\") { TDTime = \"0:35.205\"; TDGoal = 35205; }\nif(Map.MapInfo.MapUid == \"W3jwefo33f3pBomGJCBaARYp1sj\") { TDTime = \"1:57.235\"; TDGoal = 117235; }\nif(Map.MapInfo.MapUid == \"I8rEh72b5HUhz8i2KFZIQ8mFdbk\") { TDTime = \"0:30.623\"; TDGoal = 30623; }\nif(Map.MapInfo.MapUid == \"xmKHAzTZ8HjrYvfmtU7erV0IBzc\") { TDTime = \"0:31.206\"; TDGoal = 31206; }\nif(Map.MapInfo.MapUid == \"IRmdgd5tv7BTt8rE5t8RylH5gnh\") { TDTime = \"0:36.267\"; TDGoal = 36267; }\nif(Map.MapInfo.MapUid == \"68CLItIO8_sqVsnl7qT5xG9Igra\") { TDTime = \"0:36.985\"; TDGoal = 36985; }\nif(Map.MapInfo.MapUid == \"cMk5cGK5_nt_FNWBhHLbvioBKg7\") { TDTime = \"1:46.515\"; TDGoal = 106515; }\nif(Map.MapInfo.MapUid == \"YK2ztzDHWI9qpOONtiLVLZPhqef\") { TDTime = \"0:32.918\"; TDGoal = 32918; }\nif(Map.MapInfo.MapUid == \"phd2Q9GmnZq69LW2YiJp6MpzkNa\") { TDTime = \"0:29.622\"; TDGoal = 29622; }\nif(Map.MapInfo.MapUid == \"0zHGaeC58PL1ksbwdORokdfm0I\") { TDTime = \"0:35.104\"; TDGoal = 35104; }\nif(Map.MapInfo.MapUid == \"VXVtXk7dtIaRt54XtKWHcoBWyR3\") { TDTime = \"0:32.790\"; TDGoal = 32790; }\nif(Map.MapInfo.MapUid == \"GxzE7f6ypuEPBtP6tDPg5qS5o_6\") { TDTime = \"1:20.172\"; TDGoal = 80172; }\nif(Map.MapInfo.MapUid == \"2WigIMH1hGIJVnIWvfp9sT1UhJl\") { TDTime = \"0:29.068\"; TDGoal = 29068; }\nif(Map.MapInfo.MapUid == \"TH0qjFPePDYjz3TT057I_JFUhm7\") { TDTime = \"0:31.418\"; TDGoal = 31418; }\nif(Map.MapInfo.MapUid == \"thzM84G2xoepxyFXhfb5VmfDIB8\") { TDTime = \"0:35.377\"; TDGoal = 35377; }\nif(Map.MapInfo.MapUid == \"jawsnMJtJHjgZN4YOlZuaBrRbke\") { TDTime = \"0:32.702\"; TDGoal = 32702; }\nif(Map.MapInfo.MapUid == \"s5Uu8nrmePxGLkrVkU8TL8uTI63\") { TDTime = \"2:03.653\"; TDGoal = 123653; }\nif(Map.MapInfo.MapUid == \"ncYEHjNezVgxx9DZp8DSrckBlH2\") { TDTime = \"0:36.177\"; TDGoal = 36177; }\nif(Map.MapInfo.MapUid == \"gKf0qZfMpc8Cd3ZxCVgzBmjGtM3\") { TDTime = \"0:26.722\"; TDGoal = 26722; }\nif(Map.MapInfo.MapUid == \"LsPtRMnE_Or73URMNncjoO2mgjd\") { TDTime = \"0:25.726\"; TDGoal = 25726; }\nif(Map.MapInfo.MapUid == \"BnAOBU_K39tq5htTW3ZgT3BMuIb\") { TDTime = \"0:34.448\"; TDGoal = 34448; }\nif(Map.MapInfo.MapUid == \"2QTNxKnWoZAF7s_8_575laDM9X0\") { TDTime = \"1:39.589\"; TDGoal = 99589; }\nif(Map.MapInfo.MapUid == \"Vkvy2fdI2uKPORxZc9G6xJk8i0f\") { TDTime = \"0:33.411\"; TDGoal = 33411; }\nif(Map.MapInfo.MapUid == \"IKqb2swC6CcHFVatZHrgFDNl_X6\") { TDTime = \"0:31.181\"; TDGoal = 31181; }\nif(Map.MapInfo.MapUid == \"9hHto2CJxyJnJyzPNrRpzdxw4Z9\") { TDTime = \"0:28.205\"; TDGoal = 28205; }\nif(Map.MapInfo.MapUid == \"VezskkwkOd3v3hdmIsTPLHxRqJ5\") { TDTime = \"0:33.905\"; TDGoal = 33905; }\nif(Map.MapInfo.MapUid == \"W5yu8oAEW4mGHyTw43lSBNPH4pi\") { TDTime = \"1:48.008\"; TDGoal = 108008; }\nif(Map.MapInfo.MapUid == \"9iktGoDZvhqgc_iYLcr9Kkx8E26\") { TDTime = \"0:38.893\"; TDGoal = 38893; }\nif(Map.MapInfo.MapUid == \"EcChHIU2xYtOssAfnDF_spESSj0\") { TDTime = \"0:38.935\"; TDGoal = 38935; }\nif(Map.MapInfo.MapUid == \"25DU78NJvWNDoGL1UDCFhah3NIh\") { TDTime = \"0:32.018\"; TDGoal = 32018; }\nif(Map.MapInfo.MapUid == \"NpN_t0M_LwwXu8vDpXDO1QlPmC8\") { TDTime = \"0:44.005\"; TDGoal = 44005; }\nif(Map.MapInfo.MapUid == \"2HfsNUIdzA2guwQNaB7iSLrfl4n\") { TDTime = \"2:39.170\"; TDGoal = 159170; }\nif(Map.MapInfo.MapUid == \"_EgvFFkMj9gCeQ1QbxXuRK41ymb\") { TDTime = \"0:43.018\"; TDGoal = 43018; }\nif(Map.MapInfo.MapUid == \"otZWINTIlOi8BvYd_AzSJuF9IJi\") { TDTime = \"0:46.947\"; TDGoal = 46947; }\nif(Map.MapInfo.MapUid == \"hnba3puzPxrQUojy6yx4szecsRf\") { TDTime = \"0:39.408\"; TDGoal = 39408; }\nif(Map.MapInfo.MapUid == \"9ikInR9LycTjz5zc7XcI19RzhTj\") { TDTime = \"0:50.568\"; TDGoal = 50568; }\nif(Map.MapInfo.MapUid == \"aF7sHBuQQJu4rlura8233lPeCS\") { TDTime = \"2:56.840\"; TDGoal = 176840; }\nif(Map.MapInfo.MapUid == \"pi6_xX462vMw9fgGYh2wL3W1_39\") { TDTime = \"0:46.835\"; TDGoal = 46835; }\nif(Map.MapInfo.MapUid == \"aLoHM7GbsVUvHnqda_4_MKGlZK8\") { TDTime = \"0:41.401\"; TDGoal = 41401; }\nif(Map.MapInfo.MapUid == \"2Cv5wxzkKW4MFnF3RmxHiV7Iv4n\") { TDTime = \"0:41.475\"; TDGoal = 41475; }\nif(Map.MapInfo.MapUid == \"KyjT3_e9DsTPYUUnF3COxzIXNB\") { TDTime = \"0:43.251\"; TDGoal = 43251; }\nif(Map.MapInfo.MapUid == \"VMd5bbXY58N3fm_WwHJor4iNTb1\") { TDTime = \"1:51.587\"; TDGoal = 111587; }\nif(Map.MapInfo.MapUid == \"PAgMsWjqkZaNw91Rnu6WuvNt462\") { TDTime = \"0:44.776\"; TDGoal = 44776; }\nif(Map.MapInfo.MapUid == \"aOpJSZ9Yoxh13tEjXzyKax4UAQ5\") { TDTime = \"0:42.972\"; TDGoal = 42972; }\nif(Map.MapInfo.MapUid == \"CboRVghJtzOcAgjUfXRF1w7vKbj\") { TDTime = \"0:45.231\"; TDGoal = 45231; }\nif(Map.MapInfo.MapUid == \"iY1GWl69R9BssG64t5tyNG0FtR8\") { TDTime = \"0:44.838\"; TDGoal = 44838; }\nif(Map.MapInfo.MapUid == \"VnA7wB11l7UjWYZ5uZGkuNK1_d5\") { TDTime = \"2:20.555\"; TDGoal = 140555; }\nif(Map.MapInfo.MapUid == \"TDQAaKRbvHzDx4ZmgjWre5v9nke\") { TDTime = \"0:41.622\"; TDGoal = 41622; }\nif(Map.MapInfo.MapUid == \"qKsesW_pHxeyjJcmksW9lp_YSFk\") { TDTime = \"0:44.015\"; TDGoal = 44015; }\nif(Map.MapInfo.MapUid == \"eEzasoebsyEdq3_o9PHhCMXT3p5\") { TDTime = \"0:40.278\"; TDGoal = 40278; }\nif(Map.MapInfo.MapUid == \"UqclUkIC1ITaOyKj4JdwBEJod1d\") { TDTime = \"0:49.972\"; TDGoal = 49972; }\nif(Map.MapInfo.MapUid == \"Ye_5gMpzhv9hG9j2a4E6EKmTbq5\") { TDTime = \"2:00.671\"; TDGoal = 120671; }\nif(Map.MapInfo.MapUid == \"FS0m32BradjHWWbKkLdHpX7YVkm\") { TDTime = \"0:42.324\"; TDGoal = 42324; }\nif(Map.MapInfo.MapUid == \"AciwOlVsLPm7j_y4cr17cJw1yfh\") { TDTime = \"0:44.638\"; TDGoal = 44638; }\nif(Map.MapInfo.MapUid == \"Zq4c6rhDBY9RjOj0k5lVQSQRH7i\") { TDTime = \"0:37.683\"; TDGoal = 37683; }\nif(Map.MapInfo.MapUid == \"oCAbM52wUJDdkvRax1Xs8RJXawa\") { TDTime = \"0:42.772\"; TDGoal = 42772; }\nif(Map.MapInfo.MapUid == \"Q2a4rGOTCBy6_EdbY4mz7nEEKsb\") { TDTime = \"2:24.614\"; TDGoal = 144614; }\nif(Map.MapInfo.MapUid == \"WfjkN4bMFIYLRzXiQ6KCKsqG8T8\") { TDTime = \"0:38.052\"; TDGoal = 38052; }\nif(Map.MapInfo.MapUid == \"dKbIOFSXb9lUAPP0CnadyOzvBN8\") { TDTime = \"0:41.982\"; TDGoal = 41982; }\nif(Map.MapInfo.MapUid == \"7EGpoJtHofcOpM39m0fAa4oucA3\") { TDTime = \"0:38.335\"; TDGoal = 38335; }\nif(Map.MapInfo.MapUid == \"kyNTF8rUiawHEdr0QDhGC5b_ldb\") { TDTime = \"0:47.033\"; TDGoal = 47033; }\nif(Map.MapInfo.MapUid == \"7BiKpnhW7BgNNucDgIAnFighkFa\") { TDTime = \"1:57.402\"; TDGoal = 117402; }\nif(Map.MapInfo.MapUid == \"09AzYGtROh3KKMGwgwP2kCDIgam\") { TDTime = \"0:44.893\"; TDGoal = 44893; }\nif(Map.MapInfo.MapUid == \"CMPwpo6HyuVQF_Gc6XsTm9bckJl\") { TDTime = \"0:38.321\"; TDGoal = 38321; }\nif(Map.MapInfo.MapUid == \"vRgJ2dDyan8TWsZ_S9hSj6Ec43k\") { TDTime = \"0:41.623\"; TDGoal = 41623; }\nif(Map.MapInfo.MapUid == \"_6xGeek0C7AI1LwKjwK1BpTIbKb\") { TDTime = \"0:43.591\"; TDGoal = 43591; }\nif(Map.MapInfo.MapUid == \"W4iaUP7IyYxcbDOjSXYVjs9On5g\") { TDTime = \"1:49.967\"; TDGoal = 109967; }\nif(Map.MapInfo.MapUid == \"tKBMYOyD3Rapb8RDlJYdpx8APn4\") { TDTime = \"0:47.733\"; TDGoal = 47733; }\nif(Map.MapInfo.MapUid == \"1R0bP4J39jbsO8gNlY3FdLUCcF7\") { TDTime = \"0:41.406\"; TDGoal = 41406; }\nif(Map.MapInfo.MapUid == \"6kdKGzEKMWr5WxzHWalcMIxluxc\") { TDTime = \"0:41.237\"; TDGoal = 41237; }\nif(Map.MapInfo.MapUid == \"jAAKFqE6TaWBEs46CxPrRIUxoVb\") { TDTime = \"0:41.732\"; TDGoal = 41732; }\nif(Map.MapInfo.MapUid == \"Xs9DrZBjJRBJxB0u3A6r2oBZFI2\") { TDTime = \"2:55.337\"; TDGoal = 175337; }\nif(Map.MapInfo.MapUid == \"M6nANSdZpC4vw4g0gycc_S0AWsg\") { TDTime = \"1:02.093\"; TDGoal = 62093; }\nif(Map.MapInfo.MapUid == \"j5zlqFpy8Lown4u0nNc6SwJd8Ic\") { TDTime = \"0:46.802\"; TDGoal = 46802; }\nif(Map.MapInfo.MapUid == \"v_s57SqzQsCA12W5zobKGE4EQRj\") { TDTime = \"0:58.673\"; TDGoal = 58673; }\nif(Map.MapInfo.MapUid == \"HO_Zz7870O01sZAlJHzEsEwuXDi\") { TDTime = \"0:55.450\"; TDGoal = 55450; }\nif(Map.MapInfo.MapUid == \"2YGj98HUSuraSUO9Mvkn5WxIIea\") { TDTime = \"2:50.474\"; TDGoal = 170474; }\nif(Map.MapInfo.MapUid == \"95GEEYvptuvUUeB80veyvItKFkm\") { TDTime = \"0:56.763\"; TDGoal = 56763; }\nif(Map.MapInfo.MapUid == \"HVJkqdqkiCO6H6R_bDBm86Ndyog\") { TDTime = \"0:53.963\"; TDGoal = 53963; }\nif(Map.MapInfo.MapUid == \"IQDPlWiPHbYfoH7LpU7j3qw16hg\") { TDTime = \"0:55.965\"; TDGoal = 55965; }\nif(Map.MapInfo.MapUid == \"7X_JzSrO96GImIpjyacthDRymok\") { TDTime = \"0:55.638\"; TDGoal = 55638; }\nif(Map.MapInfo.MapUid == \"N7Ex1NP45Q6cBD_NYkfzSf7X0sl\") { TDTime = \"3:19.010\"; TDGoal = 199010; }\nif(Map.MapInfo.MapUid == \"7HP1tdkXl8ZMLGzw3csSkLVCsni\") { TDTime = \"0:51.172\"; TDGoal = 51172; }\nif(Map.MapInfo.MapUid == \"GZaxZgUMMRkj7VNnSetTPp4ccTk\") { TDTime = \"0:57.908\"; TDGoal = 57908; }\nif(Map.MapInfo.MapUid == \"Xr_g62st9RYzdspFFBU_upTg3Yh\") { TDTime = \"0:56.108\"; TDGoal = 56108; }\nif(Map.MapInfo.MapUid == \"I6Po_3kuiSpwoihp30JLERM5B9g\") { TDTime = \"0:52.851\"; TDGoal = 52851; }\nif(Map.MapInfo.MapUid == \"3SHnlC14e5tS_bA7RWvqawear_e\") { TDTime = \"2:58.056\"; TDGoal = 178056; }\nif(Map.MapInfo.MapUid == \"sMUGuODgGHV34seWn_kD5EUcs2c\") { TDTime = \"0:40.934\"; TDGoal = 40934; }\nif(Map.MapInfo.MapUid == \"rig31CU2M3VKnLPiq1C4I85zPkc\") { TDTime = \"0:38.125\"; TDGoal = 38125; }\nif(Map.MapInfo.MapUid == \"AbgK02nTIcpUcsN0JSOxDRPUCGk\") { TDTime = \"0:57.123\"; TDGoal = 57123; }\nif(Map.MapInfo.MapUid == \"lKGP2Ww2uZpI_xBZH5gyHYYgzX8\") { TDTime = \"0:58.265\"; TDGoal = 58265; }\nif(Map.MapInfo.MapUid == \"GZ26lCDCvjgBRj6d_ANl4fE5Iqf\") { TDTime = \"2:45.998\"; TDGoal = 165998; }\nif(Map.MapInfo.MapUid == \"1J_nideio5QbS3MbCVR8_yiDEK4\") { TDTime = \"0:47.186\"; TDGoal = 47186; }\nif(Map.MapInfo.MapUid == \"LRW7aJL2ZnupWCQfaGKBHCycbFh\") { TDTime = \"0:57.283\"; TDGoal = 57283; }\nif(Map.MapInfo.MapUid == \"j_YiZs_L0T9BXoIs1hLggtQCff\") { TDTime = \"0:55.961\"; TDGoal = 55961; }\nif(Map.MapInfo.MapUid == \"FxN8Yy1CHKMCmrNeGrELTVYJ2Vd\") { TDTime = \"0:38.975\"; TDGoal = 38975; }\nif(Map.MapInfo.MapUid == \"oqrrUzNlc3S6wz90XIt7qUl9282\") { TDTime = \"2:50.115\"; TDGoal = 170115; }\nif(Map.MapInfo.MapUid == \"OnGXOutJa6qgUs9HUt2lieWuqSd\") { TDTime = \"0:49.993\"; TDGoal = 49993; }\nif(Map.MapInfo.MapUid == \"CA3gAh1GsPIiiYjX7WpkSSXVdH2\") { TDTime = \"0:40.648\"; TDGoal = 40648; }\nif(Map.MapInfo.MapUid == \"xypQ7MiV05aoZYT1vL0iPCoEeWb\") { TDTime = \"0:38.020\"; TDGoal = 38020; }\nif(Map.MapInfo.MapUid == \"bM8rh9VI1pbXEek3x97PakR7sGd\") { TDTime = \"0:46.956\"; TDGoal = 46956; }\nif(Map.MapInfo.MapUid == \"3Nmo8NclUVIpuArHee1OJXd7q20\") { TDTime = \"2:01.901\"; TDGoal = 121901; }\nif(Map.MapInfo.MapUid == \"krRxqqA4Eh1iwKShrn5vRJ0M8H9\") { TDTime = \"0:43.024\"; TDGoal = 43024; }\nif(Map.MapInfo.MapUid == \"pi0FmvZmr4FT0EkL6fE34ZRZPVm\") { TDTime = \"0:47.192\"; TDGoal = 47192; }\nif(Map.MapInfo.MapUid == \"qDpi8mz5P2eCNVOkfvisn9Z_M9c\") { TDTime = \"0:41.696\"; TDGoal = 41696; }\nif(Map.MapInfo.MapUid == \"iIWN7PexPNxhGhCKkVmk9j3pNYk\") { TDTime = \"1:09.210\"; TDGoal = 69210; }\nif(Map.MapInfo.MapUid == \"dArDGtfYQPte819UFA_35c7Jpgh\") { TDTime = \"2:52.656\"; TDGoal = 172656; }\nif(Map.MapInfo.MapUid == \"EH4nf8VXv6fAXLdhGYOQz1LM3Tk\") { TDTime = \"1:05.130\"; TDGoal = 65130; }\nif(Map.MapInfo.MapUid == \"FMieDDGOAwpXVisGRaay18HPu70\") { TDTime = \"0:49.308\"; TDGoal = 49308; }\nif(Map.MapInfo.MapUid == \"KyAXpFpXuUVDZQncN24VLniyQH0\") { TDTime = \"0:41.487\"; TDGoal = 41487; }\nif(Map.MapInfo.MapUid == \"FhcfV_F66ez3v9zTIPJtZz_Qxte\") { TDTime = \"1:09.908\"; TDGoal = 69908; }\nif(Map.MapInfo.MapUid == \"fDUySVC83qgtyKd3tAKbyrUTCyf\") { TDTime = \"3:23.013\"; TDGoal = 203013; }\nif(Map.MapInfo.MapUid == \"eho1V0npoKPbLZMeqhT20WEXcx0\") { TDTime = \"1:10.504\"; TDGoal = 70504; }\nif(Map.MapInfo.MapUid == \"FIweya9BFNlLe4QayGvDZZeOJhj\") { TDTime = \"0:55.993\"; TDGoal = 55993; }\nif(Map.MapInfo.MapUid == \"0nJCC65KDq8wEnu9r488Z4KdZXd\") { TDTime = \"0:54.428\"; TDGoal = 54428; }\nif(Map.MapInfo.MapUid == \"MJHMdiyUVC68MNPVV5hwWE6CQX\") { TDTime = \"1:37.178\"; TDGoal = 97178; }\nif(Map.MapInfo.MapUid == \"ipm7ukiOrMineS1aHIxghCfkDA7\") { TDTime = \"2:01.195\"; TDGoal = 121195; }\nif(Map.MapInfo.MapUid == \"LyfHT_vqdDTeYPHlVeqcK0orbj1\") { TDTime = \"1:08.698\"; TDGoal = 68698; }\nif(Map.MapInfo.MapUid == \"bmJW8IhHoQiYAwoQW81chlQAr09\") { TDTime = \"0:57.940\"; TDGoal = 57940; }\nif(Map.MapInfo.MapUid == \"LsdRidAAMcDiipSpjRw1GuSRkr7\") { TDTime = \"1:31.104\"; TDGoal = 91104; }\nif(Map.MapInfo.MapUid == \"dCDzG1quVV66HoXU5kgsWNeML0l\") { TDTime = \"0:51.804\"; TDGoal = 51804; }\nif(Map.MapInfo.MapUid == \"F2X_qJtLTsr_Ybk7hSk7Vpt2_p9\") { TDTime = \"3:18.681\"; TDGoal = 198681; }\nif(Map.MapInfo.MapUid == \"Cj4TJm7Je2zJFxce3VArh35c35f\") { TDTime = \"1:33.753\"; TDGoal = 93753; }\nif(Map.MapInfo.MapUid == \"f_6_mQuDIqNeJLAlnIAlC9c45Og\") { TDTime = \"0:57.396\"; TDGoal = 57396; }\nif(Map.MapInfo.MapUid == \"uksTK9yxnXdE7aKnwKhJeoxYK7l\") { TDTime = \"1:25.248\"; TDGoal = 85248; }\nif(Map.MapInfo.MapUid == \"1SGJVgDg63R4pE3XWKrUsbc96Cb\") { TDTime = \"1:50.975\"; TDGoal = 110975; }\nif(Map.MapInfo.MapUid == \"Gdpm02uXTvSLhzbA2yAF3MGyrR7\") { TDTime = \"1:45.608\"; TDGoal = 105608; }\nif(Map.MapInfo.MapUid == \"tdSLUTsyERwEz5_kF89jZob1dnb\") { TDTime = \"1:04.440\"; TDGoal = 64440; }\nif(Map.MapInfo.MapUid == \"PwqKtpp9AeWdklb2e6n1FHi_Qyf\") { TDTime = \"0:55.444\"; TDGoal = 55444; }\nif(Map.MapInfo.MapUid == \"o_yd_otJJyiMXYJ1FTWCbPpVOPm\") { TDTime = \"0:45.348\"; TDGoal = 45348; }\nif(Map.MapInfo.MapUid == \"dZrC7tbSLf_gd9SLuVZlZoHYyKi\") { TDTime = \"1:11.743\"; TDGoal = 71743; }\nif(Map.MapInfo.MapUid == \"ub8B4iFEg6u7bXEuXOJQKxkcaVa\") { TDTime = \"3:50.435\"; TDGoal = 230435; }\nif(Map.MapInfo.MapUid == \"BBJ3GDjzvFRWOaD6lDSN1OfGnv\") { TDTime = \"1:29.358\"; TDGoal = 89358; }\nif(Map.MapInfo.MapUid == \"fDgNq0jTJJe_9uOwa3INVr1zGR9\") { TDTime = \"0:55.472\"; TDGoal = 55472; }\nif(Map.MapInfo.MapUid == \"VFiGxwPZT__VymNhHvzC7lSKsDc\") { TDTime = \"1:45.350\"; TDGoal = 105350; }\nif(Map.MapInfo.MapUid == \"CyzK3bS5J6lCY_RvQMORI4DPYvm\") { TDTime = \"1:05.156\"; TDGoal = 65156; }\nif(Map.MapInfo.MapUid == \"Ouw0TlRpJ7VSBmK1FgQowyVTAab\") { TDTime = \"1:39.291\"; TDGoal = 99291; }\nif(Map.MapInfo.MapUid == \"yl0KhVnZE_mrmnFzGaIX4XLpw42\") { TDTime = \"1:04.588\"; TDGoal = 64588; }\nif(Map.MapInfo.MapUid == \"zCi98ja74OipnR5GwwLokbV_nf1\") { TDTime = \"0:54.842\"; TDGoal = 54842; }\nif(Map.MapInfo.MapUid == \"UpYkn8JFC5kioxDgK9clHp_hERd\") { TDTime = \"0:49.046\"; TDGoal = 49046; }\nif(Map.MapInfo.MapUid == \"XCfmmnX_M_ctxfHt6anW_Ytukx5\") { TDTime = \"0:51.141\"; TDGoal = 51141; }\nif(Map.MapInfo.MapUid == \"C6QTj4DgTst8hekMPxMG3Sr9TF3\") { TDTime = \"3:14.061\"; TDGoal = 194061; }\nif(Map.MapInfo.MapUid == \"dTDcCij9duFSlYgAycE__0VkHu1\") { TDTime = \"1:01.857\"; TDGoal = 61857; }\nif(Map.MapInfo.MapUid == \"Iw89lemUd0HBXx2RAcOGiabSqm6\") { TDTime = \"0:58.548\"; TDGoal = 58548; }\nif(Map.MapInfo.MapUid == \"alILbsbtcdzR1bYJDDd36n26MGm\") { TDTime = \"0:43.971\"; TDGoal = 43971; }\nif(Map.MapInfo.MapUid == \"gXrH4ISiKX2nqFLn7xKdwe8u369\") { TDTime = \"0:54.698\"; TDGoal = 54698; }\nif(Map.MapInfo.MapUid == \"jV1HYr_Vp3uijy8jgaC5TkHkRs\") { TDTime = \"1:03.776\"; TDGoal = 63776; }";
 bool StockFile(const string &in name,const string &in rel,const string &in expected,const string &in result,const string &in edits) {
     auto app=cast<CGameManiaPlanet>(GetApp());
     stockFailure=name;
@@ -1250,6 +1464,33 @@ bool StockFile(const string &in name,const string &in rel,const string &in expec
         }
     }
     src=src.Replace("file://Media/MEDIABROWSER_HiddenResources/Common/Images/","file://Media/TNSLagoon03/");
+    // Signal Next Track through the gallery. STM is display-only and uses the same target as selection.
+    if(name.EndsWith("/LB_MenuAfterRace.Script.txt")){
+        src=src.Replace("declare Text[] PlayersTime;","declare Text[] PlayersTime;\n                declare netread Integer Net_BestTime for UI;\n                if(TDHasSTM(Net_CurTime)) {\n                    Color_LastTime = <0.,0.94,0.86>;\n                    PlayersName[0] = PlayersName[0] ^ \"  $0edSTM\";\n                }\n                if(TDHasSTM(Net_BestTime)) {\n                    Color_BestTime = <0.,0.94,0.86>;\n                    PlayersName[1] = PlayersName[1] ^ \"  $0edSTM\";\n                }");
+        src=src.Replace("if(Solo_NextTrackIsPossible)\tMenuButton.add(TMC_PLAYERCHOICE_NEXTTRACK);","if(Map.MapInfo.MapUid != \"jV1HYr_Vp3uijy8jgaC5TkHkRs\") MenuButton.add(TMC_PLAYERCHOICE_NEXTTRACK);");
+        src=src.Replace("declare  Boolean\tSolo_NextTrackRequested \t\t\t\tfor LocalUser;\n\t\t\t\t\t\t\tSolo_NextTrackRequested = True;\n\t\t\t\t\t\t\tButton_Quit();","declare netwrite Integer Net_PlayerChoice for UI; Net_PlayerChoice = -16307;");
+    }
+    if(name.EndsWith("/UICampaign.Script.txt")){
+        src=src.Replace("return Net_PlayerChoice;","if(Net_PlayerChoice == -16307) { declare Boolean TDAdvanceQueued for UI; if(!TDAdvanceQueued) { declare TDLayer <=> UIManager.UILayerCreate(); TDLayer.AttachId = \"TD_Next_07\"; TDAdvanceQueued = True; } return -1; } return Net_PlayerChoice;");
+    }
+    if(name.EndsWith("/LocalTimeAttackBase2.Script.txt")){
+        src=src.Replace("Net_TimeToNextMedal = 0;","Net_TimeToNextMedal = 0; Net_CurMedal = TMC_MEDAL_PLAYER;");
+        src=src.Replace("UICampaign::InitPlayer(G_BestMedal, G_BestTimePlayer);","UICampaign::InitPlayer(G_BestMedal, G_BestTimePlayer);\ndeclare netwrite Integer Net_TDSTMGoal for UI;\n" + stockGoalRules + "\nNet_TDSTMGoal = TDGoal;");
+    }
+    if(name.EndsWith("/Inject_SoloMapInfosBase.Script.txt")){
+        src=src.Replace("declare Integer G_Prev_BestMedal;","declare Integer G_Prev_BestMedal;\ndeclare Boolean G_TDWasSTM;");
+        src=src.Replace("Void Loop_SoloMapInfosBase()","Boolean TDHasSTM(Integer _Time) {\n    declare netread Integer Net_TDSTMGoal for UI;\n    return Net_TDSTMGoal > 0 && _Time > 0 && _Time <= Net_TDSTMGoal;\n}\nVoid Loop_SoloMapInfosBase()");
+        src=src.Replace("if(Net_BestMedal != G_Prev_BestMedal)","declare netread Integer Net_BestTime for UI;\n            declare Boolean TDBestSTM = TDHasSTM(Net_BestTime);\n            if(Net_BestMedal != G_Prev_BestMedal || TDBestSTM != G_TDWasSTM)");
+        src=src.Replace("Quad_Medal.Colorize = MedalColors[Net_BestMedal];","if(TDBestSTM) Quad_Medal.Colorize = <0.,0.94,0.86>;\n                        else Quad_Medal.Colorize = MedalColors[Net_BestMedal];");
+        src=src.Replace("G_Prev_BestMedal = Net_BestMedal;","G_Prev_BestMedal = Net_BestMedal; G_TDWasSTM = TDBestSTM;");
+    }
+    if(name.EndsWith("/UIRewardScreens.Script.txt")){
+        src=src.Replace("Void UpdateInfos()","Boolean TDHasSTM(Integer _Time) {\n    declare netread Integer Net_TDSTMGoal for UI;\n    return Net_TDSTMGoal > 0 && _Time > 0 && _Time <= Net_TDSTMGoal;\n}\nVec3 TDRewardColor(Integer _Medal) {\n    declare netread Integer Net_CurTime for UI;\n    if(_Medal == 0 && TDHasSTM(Net_CurTime)) return <0.,0.94,0.86>;\n    return C_MedalColors[_Medal];\n}\nVoid UpdateInfos()");
+        src=src.Replace("Label_Mode.SetText(Reward_SubTitle);","if(TDHasSTM(Net_CurTime)) Reward_SubTitle = \"$0edSTM$fff  \" ^ Reward_SubTitle;\n        Label_Mode.SetText(Reward_SubTitle);");
+        src=src.Replace("C_MedalColors[MedalIndex]","TDRewardColor(MedalIndex)");
+        src=src.Replace("C_MedalColors[Player_NewMedal]","TDRewardColor(Player_NewMedal)");
+        src=src.Replace("C_MedalColors[IndexFocus]","TDRewardColor(IndexFocus)");
+    }
     if(name.EndsWith("/LB_MenuStart.Script.txt")){
                 src=src.Replace("if(Solo_GiveUpIsPossible)","if(True)");
         src=src.Replace("if(Solo_NextTrackIsPossible)\n","if(Map.MapInfo.MapUid != \"jV1HYr_Vp3uijy8jgaC5TkHkRs\")\n");
@@ -1261,7 +1502,7 @@ bool StockFile(const string &in name,const string &in rel,const string &in expec
     }
     if(name.EndsWith("/LB_MedalSelection.Script.txt")){
         src=src.Replace("Net_MedalChosen = MedalChosen[G_ButtonFocus];","declare Integer TDChoice for LocalUser; declare Integer TDSTM for LocalUser; declare Text TDUID for LocalUser; TDChoice = G_ButtonFocus; TDSTM = {{{TDGoal}}}; TDUID = Map.MapInfo.MapUid; Net_MedalChosen = MedalChosen[G_ButtonFocus];");
-        src=src.Replace("if(Solo_ChallengeAuthorIsPossible) Count_InstancesY += 1;","Count_InstancesY += 2;\ndeclare Integer TDGoal = -1; declare Text TDTime = \"--:--.---\";\nif(Map.MapInfo.MapUid == \"rdClvxHy8JgOjrNrEbK4X5Jj7V\") { TDTime = \"0:32.256\"; TDGoal = 32256; }\nif(Map.MapInfo.MapUid == \"4pQoOddIpzHQdtVNLcK3tvNvbo7\") { TDTime = \"0:34.943\"; TDGoal = 34943; }\nif(Map.MapInfo.MapUid == \"GxU3iOGT7Smt_Zs77TZoL8rCCa8\") { TDTime = \"0:28.387\"; TDGoal = 28387; }\nif(Map.MapInfo.MapUid == \"8sHSwzzzjNRUCH5w8T94sUfPZre\") { TDTime = \"0:25.152\"; TDGoal = 25152; }\nif(Map.MapInfo.MapUid == \"7HR4Rv5hCUnOtrtuKSmVy67bcJ0\") { TDTime = \"1:13.910\"; TDGoal = 73910; }\nif(Map.MapInfo.MapUid == \"_yG041avqwhMvYr7BptqG_o4ZE6\") { TDTime = \"0:28.535\"; TDGoal = 28535; }\nif(Map.MapInfo.MapUid == \"rlHkbV9pSPBccx1z1HVk5DwrMri\") { TDTime = \"0:25.184\"; TDGoal = 25184; }\nif(Map.MapInfo.MapUid == \"8M0gG9tU4iabde3J3prTbyM4wn7\") { TDTime = \"0:19.885\"; TDGoal = 19885; }\nif(Map.MapInfo.MapUid == \"UPo3szSC7VUHvBQMPcaLA8P0nMl\") { TDTime = \"0:26.316\"; TDGoal = 26316; }\nif(Map.MapInfo.MapUid == \"6Fy5gErdHMLqZLvHQj88L6XieVl\") { TDTime = \"1:11.968\"; TDGoal = 71968; }\nif(Map.MapInfo.MapUid == \"eCcrPpKsfMIwzKk0MQc7BBUBot4\") { TDTime = \"0:26.473\"; TDGoal = 26473; }\nif(Map.MapInfo.MapUid == \"UZ548IRpA1wX5Tf6Age9mnxg1Gm\") { TDTime = \"0:26.966\"; TDGoal = 26966; }\nif(Map.MapInfo.MapUid == \"SJfPiBMcAZh3BQyZ39SrjzEjz61\") { TDTime = \"0:27.208\"; TDGoal = 27208; }\nif(Map.MapInfo.MapUid == \"1vVNEWkhaxf6Pbd4IkgWTYimIc0\") { TDTime = \"0:17.897\"; TDGoal = 17897; }\nif(Map.MapInfo.MapUid == \"H5ifnHfyB89K_bdSQQMLH8iAEDb\") { TDTime = \"1:26.125\"; TDGoal = 86125; }\nif(Map.MapInfo.MapUid == \"f22AD7faeO4y9m_uoORV0AwKzag\") { TDTime = \"0:26.818\"; TDGoal = 26818; }\nif(Map.MapInfo.MapUid == \"Qw7um9iQoXs1gcd6p6yyzdELwCm\") { TDTime = \"0:26.832\"; TDGoal = 26832; }\nif(Map.MapInfo.MapUid == \"6uDWp2IKnHQFAyNDlqZR5N_dlQm\") { TDTime = \"0:22.765\"; TDGoal = 22765; }\nif(Map.MapInfo.MapUid == \"5ocjGecH6ndTR19tsz_SoH29gXf\") { TDTime = \"0:21.062\"; TDGoal = 21062; }\nif(Map.MapInfo.MapUid == \"UtnxtiGizDCVzfJP_392mfQ7mrc\") { TDTime = \"1:06.764\"; TDGoal = 66764; }\nif(Map.MapInfo.MapUid == \"bjEvsdH1evcZyToEhqc2KVg0eoa\") { TDTime = \"0:21.531\"; TDGoal = 21531; }\nif(Map.MapInfo.MapUid == \"4kJi4x9PTLAdiqM4fCfXPPB8sGg\") { TDTime = \"0:24.546\"; TDGoal = 24546; }\nif(Map.MapInfo.MapUid == \"k_ldRH_nhe3CoUnV1ZhJLFdZk0i\") { TDTime = \"0:20.681\"; TDGoal = 20681; }\nif(Map.MapInfo.MapUid == \"kuHckbBtz9V358dR3CzpP4hCqZ0\") { TDTime = \"0:18.171\"; TDGoal = 18171; }\nif(Map.MapInfo.MapUid == \"9M8RyJrtVjDL3lXiK5NG530nXS6\") { TDTime = \"1:17.028\"; TDGoal = 77028; }\nif(Map.MapInfo.MapUid == \"5sWBvjJfKr5IvtC5RWaSv8okTwe\") { TDTime = \"0:21.268\"; TDGoal = 21268; }\nif(Map.MapInfo.MapUid == \"LpCyy9zinSGoReEUoyuEFKTWZ8e\") { TDTime = \"0:28.558\"; TDGoal = 28558; }\nif(Map.MapInfo.MapUid == \"sCQNGGQsH7IskJ5hzbLTqvOdJ48\") { TDTime = \"0:30.960\"; TDGoal = 30960; }\nif(Map.MapInfo.MapUid == \"HVgVpwJhQCpDk5h0moWcx8R0Shl\") { TDTime = \"0:25.843\"; TDGoal = 25843; }\nif(Map.MapInfo.MapUid == \"Js4o1rScWjD2PQlUaABFLeUrbj8\") { TDTime = \"1:07.205\"; TDGoal = 67205; }\nif(Map.MapInfo.MapUid == \"xcisw1p_aa6M5Tmp8uFcf3hHsph\") { TDTime = \"0:23.653\"; TDGoal = 23653; }\nif(Map.MapInfo.MapUid == \"fDjbGVcMUxVtCREIsQ_tP6Cf8Yb\") { TDTime = \"0:22.968\"; TDGoal = 22968; }\nif(Map.MapInfo.MapUid == \"henG2rvwIqldWA5xUXslzHqPNx2\") { TDTime = \"0:22.956\"; TDGoal = 22956; }\nif(Map.MapInfo.MapUid == \"rxidB0ge8VfpNAzPw_Em2yU3Qz2\") { TDTime = \"0:25.461\"; TDGoal = 25461; }\nif(Map.MapInfo.MapUid == \"s6L92Rb0swZ3Pp_URZybJu7OS6a\") { TDTime = \"0:53.548\"; TDGoal = 53548; }\nif(Map.MapInfo.MapUid == \"0ykfSU0GfbpTQKiOcPjn6oWu73i\") { TDTime = \"0:23.217\"; TDGoal = 23217; }\nif(Map.MapInfo.MapUid == \"AyDRoCpQz0yOpM_JstgHUgtKkx4\") { TDTime = \"0:26.778\"; TDGoal = 26778; }\nif(Map.MapInfo.MapUid == \"Go_VlGNc_jz0cBLbFh4pwQEDIF9\") { TDTime = \"0:17.025\"; TDGoal = 17025; }\nif(Map.MapInfo.MapUid == \"XJWjiRyWxaxq5kvFBSCSxy7D36k\") { TDTime = \"0:27.616\"; TDGoal = 27616; }\nif(Map.MapInfo.MapUid == \"ktePhBgAaIRi5zle_D1tH9bF3el\") { TDTime = \"1:12.578\"; TDGoal = 72578; }\nif(Map.MapInfo.MapUid == \"XUuBzeBgKAx0m6MMstYeTuWZGdb\") { TDTime = \"0:33.051\"; TDGoal = 33051; }\nif(Map.MapInfo.MapUid == \"JxiYDFatjzBr808xEJ65_HnPeG0\") { TDTime = \"0:36.048\"; TDGoal = 36048; }\nif(Map.MapInfo.MapUid == \"AcMRh6x4gYXUXaIb9CDnnER6tVg\") { TDTime = \"0:24.993\"; TDGoal = 24993; }\nif(Map.MapInfo.MapUid == \"xLiIcdqfeDD0uFdt3GeggXEOkuj\") { TDTime = \"0:29.108\"; TDGoal = 29108; }\nif(Map.MapInfo.MapUid == \"rLLj3npQ1D1cEMXZWbfXISizwJ4\") { TDTime = \"2:00.998\"; TDGoal = 120998; }\nif(Map.MapInfo.MapUid == \"NrppF0G4ENEI9_2V627dPZb0Ii6\") { TDTime = \"0:35.495\"; TDGoal = 35495; }\nif(Map.MapInfo.MapUid == \"RiJpMl2LotrqAO7IjGmIY2BOKHc\") { TDTime = \"0:32.415\"; TDGoal = 32415; }\nif(Map.MapInfo.MapUid == \"8TyNQa52fxTJqu2_fW8OEWsxyrj\") { TDTime = \"0:29.898\"; TDGoal = 29898; }\nif(Map.MapInfo.MapUid == \"KmIiEIrVpxz7vTwQH7HYiXzpd0e\") { TDTime = \"0:36.885\"; TDGoal = 36885; }\nif(Map.MapInfo.MapUid == \"jupNQq_K0bdHpApmLTv0wXfbPU4\") { TDTime = \"1:30.314\"; TDGoal = 90314; }\nif(Map.MapInfo.MapUid == \"s6dFCATJeTorAgaGx1GsAw87w7h\") { TDTime = \"0:36.556\"; TDGoal = 36556; }\nif(Map.MapInfo.MapUid == \"qqO6v0Rvm81uUkEjgxBwLKe2V4b\") { TDTime = \"0:29.835\"; TDGoal = 29835; }\nif(Map.MapInfo.MapUid == \"Y10UpwaCJveiJ5z9I0gf9Uezsff\") { TDTime = \"0:32.994\"; TDGoal = 32994; }\nif(Map.MapInfo.MapUid == \"p3W9LavGCme1yzu59V41sCrNRUa\") { TDTime = \"0:35.205\"; TDGoal = 35205; }\nif(Map.MapInfo.MapUid == \"W3jwefo33f3pBomGJCBaARYp1sj\") { TDTime = \"1:57.235\"; TDGoal = 117235; }\nif(Map.MapInfo.MapUid == \"I8rEh72b5HUhz8i2KFZIQ8mFdbk\") { TDTime = \"0:30.623\"; TDGoal = 30623; }\nif(Map.MapInfo.MapUid == \"xmKHAzTZ8HjrYvfmtU7erV0IBzc\") { TDTime = \"0:31.206\"; TDGoal = 31206; }\nif(Map.MapInfo.MapUid == \"IRmdgd5tv7BTt8rE5t8RylH5gnh\") { TDTime = \"0:36.267\"; TDGoal = 36267; }\nif(Map.MapInfo.MapUid == \"68CLItIO8_sqVsnl7qT5xG9Igra\") { TDTime = \"0:36.985\"; TDGoal = 36985; }\nif(Map.MapInfo.MapUid == \"cMk5cGK5_nt_FNWBhHLbvioBKg7\") { TDTime = \"1:46.515\"; TDGoal = 106515; }\nif(Map.MapInfo.MapUid == \"YK2ztzDHWI9qpOONtiLVLZPhqef\") { TDTime = \"0:32.918\"; TDGoal = 32918; }\nif(Map.MapInfo.MapUid == \"phd2Q9GmnZq69LW2YiJp6MpzkNa\") { TDTime = \"0:29.622\"; TDGoal = 29622; }\nif(Map.MapInfo.MapUid == \"0zHGaeC58PL1ksbwdORokdfm0I\") { TDTime = \"0:35.104\"; TDGoal = 35104; }\nif(Map.MapInfo.MapUid == \"VXVtXk7dtIaRt54XtKWHcoBWyR3\") { TDTime = \"0:32.790\"; TDGoal = 32790; }\nif(Map.MapInfo.MapUid == \"GxzE7f6ypuEPBtP6tDPg5qS5o_6\") { TDTime = \"1:20.172\"; TDGoal = 80172; }\nif(Map.MapInfo.MapUid == \"2WigIMH1hGIJVnIWvfp9sT1UhJl\") { TDTime = \"0:29.068\"; TDGoal = 29068; }\nif(Map.MapInfo.MapUid == \"TH0qjFPePDYjz3TT057I_JFUhm7\") { TDTime = \"0:31.418\"; TDGoal = 31418; }\nif(Map.MapInfo.MapUid == \"thzM84G2xoepxyFXhfb5VmfDIB8\") { TDTime = \"0:35.377\"; TDGoal = 35377; }\nif(Map.MapInfo.MapUid == \"jawsnMJtJHjgZN4YOlZuaBrRbke\") { TDTime = \"0:32.702\"; TDGoal = 32702; }\nif(Map.MapInfo.MapUid == \"s5Uu8nrmePxGLkrVkU8TL8uTI63\") { TDTime = \"2:03.653\"; TDGoal = 123653; }\nif(Map.MapInfo.MapUid == \"ncYEHjNezVgxx9DZp8DSrckBlH2\") { TDTime = \"0:36.177\"; TDGoal = 36177; }\nif(Map.MapInfo.MapUid == \"gKf0qZfMpc8Cd3ZxCVgzBmjGtM3\") { TDTime = \"0:26.722\"; TDGoal = 26722; }\nif(Map.MapInfo.MapUid == \"LsPtRMnE_Or73URMNncjoO2mgjd\") { TDTime = \"0:25.726\"; TDGoal = 25726; }\nif(Map.MapInfo.MapUid == \"BnAOBU_K39tq5htTW3ZgT3BMuIb\") { TDTime = \"0:34.448\"; TDGoal = 34448; }\nif(Map.MapInfo.MapUid == \"2QTNxKnWoZAF7s_8_575laDM9X0\") { TDTime = \"1:39.589\"; TDGoal = 99589; }\nif(Map.MapInfo.MapUid == \"Vkvy2fdI2uKPORxZc9G6xJk8i0f\") { TDTime = \"0:33.411\"; TDGoal = 33411; }\nif(Map.MapInfo.MapUid == \"IKqb2swC6CcHFVatZHrgFDNl_X6\") { TDTime = \"0:31.181\"; TDGoal = 31181; }\nif(Map.MapInfo.MapUid == \"9hHto2CJxyJnJyzPNrRpzdxw4Z9\") { TDTime = \"0:28.205\"; TDGoal = 28205; }\nif(Map.MapInfo.MapUid == \"VezskkwkOd3v3hdmIsTPLHxRqJ5\") { TDTime = \"0:33.905\"; TDGoal = 33905; }\nif(Map.MapInfo.MapUid == \"W5yu8oAEW4mGHyTw43lSBNPH4pi\") { TDTime = \"1:48.008\"; TDGoal = 108008; }\nif(Map.MapInfo.MapUid == \"9iktGoDZvhqgc_iYLcr9Kkx8E26\") { TDTime = \"0:38.893\"; TDGoal = 38893; }\nif(Map.MapInfo.MapUid == \"EcChHIU2xYtOssAfnDF_spESSj0\") { TDTime = \"0:38.935\"; TDGoal = 38935; }\nif(Map.MapInfo.MapUid == \"25DU78NJvWNDoGL1UDCFhah3NIh\") { TDTime = \"0:32.018\"; TDGoal = 32018; }\nif(Map.MapInfo.MapUid == \"NpN_t0M_LwwXu8vDpXDO1QlPmC8\") { TDTime = \"0:44.005\"; TDGoal = 44005; }\nif(Map.MapInfo.MapUid == \"2HfsNUIdzA2guwQNaB7iSLrfl4n\") { TDTime = \"2:39.170\"; TDGoal = 159170; }\nif(Map.MapInfo.MapUid == \"_EgvFFkMj9gCeQ1QbxXuRK41ymb\") { TDTime = \"0:43.018\"; TDGoal = 43018; }\nif(Map.MapInfo.MapUid == \"otZWINTIlOi8BvYd_AzSJuF9IJi\") { TDTime = \"0:46.947\"; TDGoal = 46947; }\nif(Map.MapInfo.MapUid == \"hnba3puzPxrQUojy6yx4szecsRf\") { TDTime = \"0:39.408\"; TDGoal = 39408; }\nif(Map.MapInfo.MapUid == \"9ikInR9LycTjz5zc7XcI19RzhTj\") { TDTime = \"0:50.568\"; TDGoal = 50568; }\nif(Map.MapInfo.MapUid == \"aF7sHBuQQJu4rlura8233lPeCS\") { TDTime = \"2:56.840\"; TDGoal = 176840; }\nif(Map.MapInfo.MapUid == \"pi6_xX462vMw9fgGYh2wL3W1_39\") { TDTime = \"0:46.835\"; TDGoal = 46835; }\nif(Map.MapInfo.MapUid == \"aLoHM7GbsVUvHnqda_4_MKGlZK8\") { TDTime = \"0:41.401\"; TDGoal = 41401; }\nif(Map.MapInfo.MapUid == \"2Cv5wxzkKW4MFnF3RmxHiV7Iv4n\") { TDTime = \"0:41.475\"; TDGoal = 41475; }\nif(Map.MapInfo.MapUid == \"KyjT3_e9DsTPYUUnF3COxzIXNB\") { TDTime = \"0:43.251\"; TDGoal = 43251; }\nif(Map.MapInfo.MapUid == \"VMd5bbXY58N3fm_WwHJor4iNTb1\") { TDTime = \"1:51.587\"; TDGoal = 111587; }\nif(Map.MapInfo.MapUid == \"PAgMsWjqkZaNw91Rnu6WuvNt462\") { TDTime = \"0:44.776\"; TDGoal = 44776; }\nif(Map.MapInfo.MapUid == \"aOpJSZ9Yoxh13tEjXzyKax4UAQ5\") { TDTime = \"0:42.972\"; TDGoal = 42972; }\nif(Map.MapInfo.MapUid == \"CboRVghJtzOcAgjUfXRF1w7vKbj\") { TDTime = \"0:45.231\"; TDGoal = 45231; }\nif(Map.MapInfo.MapUid == \"iY1GWl69R9BssG64t5tyNG0FtR8\") { TDTime = \"0:44.838\"; TDGoal = 44838; }\nif(Map.MapInfo.MapUid == \"VnA7wB11l7UjWYZ5uZGkuNK1_d5\") { TDTime = \"2:20.555\"; TDGoal = 140555; }\nif(Map.MapInfo.MapUid == \"TDQAaKRbvHzDx4ZmgjWre5v9nke\") { TDTime = \"0:41.622\"; TDGoal = 41622; }\nif(Map.MapInfo.MapUid == \"qKsesW_pHxeyjJcmksW9lp_YSFk\") { TDTime = \"0:44.015\"; TDGoal = 44015; }\nif(Map.MapInfo.MapUid == \"eEzasoebsyEdq3_o9PHhCMXT3p5\") { TDTime = \"0:40.278\"; TDGoal = 40278; }\nif(Map.MapInfo.MapUid == \"UqclUkIC1ITaOyKj4JdwBEJod1d\") { TDTime = \"0:49.972\"; TDGoal = 49972; }\nif(Map.MapInfo.MapUid == \"Ye_5gMpzhv9hG9j2a4E6EKmTbq5\") { TDTime = \"2:00.671\"; TDGoal = 120671; }\nif(Map.MapInfo.MapUid == \"FS0m32BradjHWWbKkLdHpX7YVkm\") { TDTime = \"0:42.324\"; TDGoal = 42324; }\nif(Map.MapInfo.MapUid == \"AciwOlVsLPm7j_y4cr17cJw1yfh\") { TDTime = \"0:44.638\"; TDGoal = 44638; }\nif(Map.MapInfo.MapUid == \"Zq4c6rhDBY9RjOj0k5lVQSQRH7i\") { TDTime = \"0:37.683\"; TDGoal = 37683; }\nif(Map.MapInfo.MapUid == \"oCAbM52wUJDdkvRax1Xs8RJXawa\") { TDTime = \"0:42.772\"; TDGoal = 42772; }\nif(Map.MapInfo.MapUid == \"Q2a4rGOTCBy6_EdbY4mz7nEEKsb\") { TDTime = \"2:24.614\"; TDGoal = 144614; }\nif(Map.MapInfo.MapUid == \"WfjkN4bMFIYLRzXiQ6KCKsqG8T8\") { TDTime = \"0:38.052\"; TDGoal = 38052; }\nif(Map.MapInfo.MapUid == \"dKbIOFSXb9lUAPP0CnadyOzvBN8\") { TDTime = \"0:41.982\"; TDGoal = 41982; }\nif(Map.MapInfo.MapUid == \"7EGpoJtHofcOpM39m0fAa4oucA3\") { TDTime = \"0:38.335\"; TDGoal = 38335; }\nif(Map.MapInfo.MapUid == \"kyNTF8rUiawHEdr0QDhGC5b_ldb\") { TDTime = \"0:47.033\"; TDGoal = 47033; }\nif(Map.MapInfo.MapUid == \"7BiKpnhW7BgNNucDgIAnFighkFa\") { TDTime = \"1:57.402\"; TDGoal = 117402; }\nif(Map.MapInfo.MapUid == \"09AzYGtROh3KKMGwgwP2kCDIgam\") { TDTime = \"0:44.893\"; TDGoal = 44893; }\nif(Map.MapInfo.MapUid == \"CMPwpo6HyuVQF_Gc6XsTm9bckJl\") { TDTime = \"0:38.321\"; TDGoal = 38321; }\nif(Map.MapInfo.MapUid == \"vRgJ2dDyan8TWsZ_S9hSj6Ec43k\") { TDTime = \"0:41.623\"; TDGoal = 41623; }\nif(Map.MapInfo.MapUid == \"_6xGeek0C7AI1LwKjwK1BpTIbKb\") { TDTime = \"0:43.591\"; TDGoal = 43591; }\nif(Map.MapInfo.MapUid == \"W4iaUP7IyYxcbDOjSXYVjs9On5g\") { TDTime = \"1:49.967\"; TDGoal = 109967; }\nif(Map.MapInfo.MapUid == \"tKBMYOyD3Rapb8RDlJYdpx8APn4\") { TDTime = \"0:47.733\"; TDGoal = 47733; }\nif(Map.MapInfo.MapUid == \"1R0bP4J39jbsO8gNlY3FdLUCcF7\") { TDTime = \"0:41.406\"; TDGoal = 41406; }\nif(Map.MapInfo.MapUid == \"6kdKGzEKMWr5WxzHWalcMIxluxc\") { TDTime = \"0:41.237\"; TDGoal = 41237; }\nif(Map.MapInfo.MapUid == \"jAAKFqE6TaWBEs46CxPrRIUxoVb\") { TDTime = \"0:41.732\"; TDGoal = 41732; }\nif(Map.MapInfo.MapUid == \"Xs9DrZBjJRBJxB0u3A6r2oBZFI2\") { TDTime = \"2:55.337\"; TDGoal = 175337; }\nif(Map.MapInfo.MapUid == \"M6nANSdZpC4vw4g0gycc_S0AWsg\") { TDTime = \"1:02.093\"; TDGoal = 62093; }\nif(Map.MapInfo.MapUid == \"j5zlqFpy8Lown4u0nNc6SwJd8Ic\") { TDTime = \"0:46.802\"; TDGoal = 46802; }\nif(Map.MapInfo.MapUid == \"v_s57SqzQsCA12W5zobKGE4EQRj\") { TDTime = \"0:58.673\"; TDGoal = 58673; }\nif(Map.MapInfo.MapUid == \"HO_Zz7870O01sZAlJHzEsEwuXDi\") { TDTime = \"0:55.450\"; TDGoal = 55450; }\nif(Map.MapInfo.MapUid == \"2YGj98HUSuraSUO9Mvkn5WxIIea\") { TDTime = \"2:50.474\"; TDGoal = 170474; }\nif(Map.MapInfo.MapUid == \"95GEEYvptuvUUeB80veyvItKFkm\") { TDTime = \"0:56.763\"; TDGoal = 56763; }\nif(Map.MapInfo.MapUid == \"HVJkqdqkiCO6H6R_bDBm86Ndyog\") { TDTime = \"0:53.963\"; TDGoal = 53963; }\nif(Map.MapInfo.MapUid == \"IQDPlWiPHbYfoH7LpU7j3qw16hg\") { TDTime = \"0:55.965\"; TDGoal = 55965; }\nif(Map.MapInfo.MapUid == \"7X_JzSrO96GImIpjyacthDRymok\") { TDTime = \"0:55.638\"; TDGoal = 55638; }\nif(Map.MapInfo.MapUid == \"N7Ex1NP45Q6cBD_NYkfzSf7X0sl\") { TDTime = \"3:19.010\"; TDGoal = 199010; }\nif(Map.MapInfo.MapUid == \"7HP1tdkXl8ZMLGzw3csSkLVCsni\") { TDTime = \"0:51.172\"; TDGoal = 51172; }\nif(Map.MapInfo.MapUid == \"GZaxZgUMMRkj7VNnSetTPp4ccTk\") { TDTime = \"0:57.908\"; TDGoal = 57908; }\nif(Map.MapInfo.MapUid == \"Xr_g62st9RYzdspFFBU_upTg3Yh\") { TDTime = \"0:56.108\"; TDGoal = 56108; }\nif(Map.MapInfo.MapUid == \"I6Po_3kuiSpwoihp30JLERM5B9g\") { TDTime = \"0:52.851\"; TDGoal = 52851; }\nif(Map.MapInfo.MapUid == \"3SHnlC14e5tS_bA7RWvqawear_e\") { TDTime = \"2:58.056\"; TDGoal = 178056; }\nif(Map.MapInfo.MapUid == \"sMUGuODgGHV34seWn_kD5EUcs2c\") { TDTime = \"0:40.934\"; TDGoal = 40934; }\nif(Map.MapInfo.MapUid == \"rig31CU2M3VKnLPiq1C4I85zPkc\") { TDTime = \"0:38.125\"; TDGoal = 38125; }\nif(Map.MapInfo.MapUid == \"AbgK02nTIcpUcsN0JSOxDRPUCGk\") { TDTime = \"0:57.123\"; TDGoal = 57123; }\nif(Map.MapInfo.MapUid == \"lKGP2Ww2uZpI_xBZH5gyHYYgzX8\") { TDTime = \"0:58.265\"; TDGoal = 58265; }\nif(Map.MapInfo.MapUid == \"GZ26lCDCvjgBRj6d_ANl4fE5Iqf\") { TDTime = \"2:45.998\"; TDGoal = 165998; }\nif(Map.MapInfo.MapUid == \"1J_nideio5QbS3MbCVR8_yiDEK4\") { TDTime = \"0:47.186\"; TDGoal = 47186; }\nif(Map.MapInfo.MapUid == \"LRW7aJL2ZnupWCQfaGKBHCycbFh\") { TDTime = \"0:57.283\"; TDGoal = 57283; }\nif(Map.MapInfo.MapUid == \"j_YiZs_L0T9BXoIs1hLggtQCff\") { TDTime = \"0:55.961\"; TDGoal = 55961; }\nif(Map.MapInfo.MapUid == \"FxN8Yy1CHKMCmrNeGrELTVYJ2Vd\") { TDTime = \"0:38.975\"; TDGoal = 38975; }\nif(Map.MapInfo.MapUid == \"oqrrUzNlc3S6wz90XIt7qUl9282\") { TDTime = \"2:50.115\"; TDGoal = 170115; }\nif(Map.MapInfo.MapUid == \"OnGXOutJa6qgUs9HUt2lieWuqSd\") { TDTime = \"0:49.993\"; TDGoal = 49993; }\nif(Map.MapInfo.MapUid == \"CA3gAh1GsPIiiYjX7WpkSSXVdH2\") { TDTime = \"0:40.648\"; TDGoal = 40648; }\nif(Map.MapInfo.MapUid == \"xypQ7MiV05aoZYT1vL0iPCoEeWb\") { TDTime = \"0:38.020\"; TDGoal = 38020; }\nif(Map.MapInfo.MapUid == \"bM8rh9VI1pbXEek3x97PakR7sGd\") { TDTime = \"0:46.956\"; TDGoal = 46956; }\nif(Map.MapInfo.MapUid == \"3Nmo8NclUVIpuArHee1OJXd7q20\") { TDTime = \"2:01.901\"; TDGoal = 121901; }\nif(Map.MapInfo.MapUid == \"krRxqqA4Eh1iwKShrn5vRJ0M8H9\") { TDTime = \"0:43.024\"; TDGoal = 43024; }\nif(Map.MapInfo.MapUid == \"pi0FmvZmr4FT0EkL6fE34ZRZPVm\") { TDTime = \"0:47.192\"; TDGoal = 47192; }\nif(Map.MapInfo.MapUid == \"qDpi8mz5P2eCNVOkfvisn9Z_M9c\") { TDTime = \"0:41.696\"; TDGoal = 41696; }\nif(Map.MapInfo.MapUid == \"iIWN7PexPNxhGhCKkVmk9j3pNYk\") { TDTime = \"1:09.210\"; TDGoal = 69210; }\nif(Map.MapInfo.MapUid == \"dArDGtfYQPte819UFA_35c7Jpgh\") { TDTime = \"2:52.656\"; TDGoal = 172656; }\nif(Map.MapInfo.MapUid == \"EH4nf8VXv6fAXLdhGYOQz1LM3Tk\") { TDTime = \"1:05.130\"; TDGoal = 65130; }\nif(Map.MapInfo.MapUid == \"FMieDDGOAwpXVisGRaay18HPu70\") { TDTime = \"0:49.308\"; TDGoal = 49308; }\nif(Map.MapInfo.MapUid == \"KyAXpFpXuUVDZQncN24VLniyQH0\") { TDTime = \"0:41.487\"; TDGoal = 41487; }\nif(Map.MapInfo.MapUid == \"FhcfV_F66ez3v9zTIPJtZz_Qxte\") { TDTime = \"1:09.908\"; TDGoal = 69908; }\nif(Map.MapInfo.MapUid == \"fDUySVC83qgtyKd3tAKbyrUTCyf\") { TDTime = \"3:23.013\"; TDGoal = 203013; }\nif(Map.MapInfo.MapUid == \"eho1V0npoKPbLZMeqhT20WEXcx0\") { TDTime = \"1:10.504\"; TDGoal = 70504; }\nif(Map.MapInfo.MapUid == \"FIweya9BFNlLe4QayGvDZZeOJhj\") { TDTime = \"0:55.993\"; TDGoal = 55993; }\nif(Map.MapInfo.MapUid == \"0nJCC65KDq8wEnu9r488Z4KdZXd\") { TDTime = \"0:54.428\"; TDGoal = 54428; }\nif(Map.MapInfo.MapUid == \"MJHMdiyUVC68MNPVV5hwWE6CQX\") { TDTime = \"1:37.178\"; TDGoal = 97178; }\nif(Map.MapInfo.MapUid == \"ipm7ukiOrMineS1aHIxghCfkDA7\") { TDTime = \"2:01.195\"; TDGoal = 121195; }\nif(Map.MapInfo.MapUid == \"LyfHT_vqdDTeYPHlVeqcK0orbj1\") { TDTime = \"1:08.698\"; TDGoal = 68698; }\nif(Map.MapInfo.MapUid == \"bmJW8IhHoQiYAwoQW81chlQAr09\") { TDTime = \"0:57.940\"; TDGoal = 57940; }\nif(Map.MapInfo.MapUid == \"LsdRidAAMcDiipSpjRw1GuSRkr7\") { TDTime = \"1:31.104\"; TDGoal = 91104; }\nif(Map.MapInfo.MapUid == \"dCDzG1quVV66HoXU5kgsWNeML0l\") { TDTime = \"0:51.804\"; TDGoal = 51804; }\nif(Map.MapInfo.MapUid == \"F2X_qJtLTsr_Ybk7hSk7Vpt2_p9\") { TDTime = \"3:18.681\"; TDGoal = 198681; }\nif(Map.MapInfo.MapUid == \"Cj4TJm7Je2zJFxce3VArh35c35f\") { TDTime = \"1:33.753\"; TDGoal = 93753; }\nif(Map.MapInfo.MapUid == \"f_6_mQuDIqNeJLAlnIAlC9c45Og\") { TDTime = \"0:57.396\"; TDGoal = 57396; }\nif(Map.MapInfo.MapUid == \"uksTK9yxnXdE7aKnwKhJeoxYK7l\") { TDTime = \"1:25.248\"; TDGoal = 85248; }\nif(Map.MapInfo.MapUid == \"1SGJVgDg63R4pE3XWKrUsbc96Cb\") { TDTime = \"1:50.975\"; TDGoal = 110975; }\nif(Map.MapInfo.MapUid == \"Gdpm02uXTvSLhzbA2yAF3MGyrR7\") { TDTime = \"1:45.608\"; TDGoal = 105608; }\nif(Map.MapInfo.MapUid == \"tdSLUTsyERwEz5_kF89jZob1dnb\") { TDTime = \"1:04.440\"; TDGoal = 64440; }\nif(Map.MapInfo.MapUid == \"PwqKtpp9AeWdklb2e6n1FHi_Qyf\") { TDTime = \"0:55.444\"; TDGoal = 55444; }\nif(Map.MapInfo.MapUid == \"o_yd_otJJyiMXYJ1FTWCbPpVOPm\") { TDTime = \"0:45.348\"; TDGoal = 45348; }\nif(Map.MapInfo.MapUid == \"dZrC7tbSLf_gd9SLuVZlZoHYyKi\") { TDTime = \"1:11.743\"; TDGoal = 71743; }\nif(Map.MapInfo.MapUid == \"ub8B4iFEg6u7bXEuXOJQKxkcaVa\") { TDTime = \"3:50.435\"; TDGoal = 230435; }\nif(Map.MapInfo.MapUid == \"BBJ3GDjzvFRWOaD6lDSN1OfGnv\") { TDTime = \"1:29.358\"; TDGoal = 89358; }\nif(Map.MapInfo.MapUid == \"fDgNq0jTJJe_9uOwa3INVr1zGR9\") { TDTime = \"0:55.472\"; TDGoal = 55472; }\nif(Map.MapInfo.MapUid == \"VFiGxwPZT__VymNhHvzC7lSKsDc\") { TDTime = \"1:45.350\"; TDGoal = 105350; }\nif(Map.MapInfo.MapUid == \"CyzK3bS5J6lCY_RvQMORI4DPYvm\") { TDTime = \"1:05.156\"; TDGoal = 65156; }\nif(Map.MapInfo.MapUid == \"Ouw0TlRpJ7VSBmK1FgQowyVTAab\") { TDTime = \"1:39.291\"; TDGoal = 99291; }\nif(Map.MapInfo.MapUid == \"yl0KhVnZE_mrmnFzGaIX4XLpw42\") { TDTime = \"1:04.588\"; TDGoal = 64588; }\nif(Map.MapInfo.MapUid == \"zCi98ja74OipnR5GwwLokbV_nf1\") { TDTime = \"0:54.842\"; TDGoal = 54842; }\nif(Map.MapInfo.MapUid == \"UpYkn8JFC5kioxDgK9clHp_hERd\") { TDTime = \"0:49.046\"; TDGoal = 49046; }\nif(Map.MapInfo.MapUid == \"XCfmmnX_M_ctxfHt6anW_Ytukx5\") { TDTime = \"0:51.141\"; TDGoal = 51141; }\nif(Map.MapInfo.MapUid == \"C6QTj4DgTst8hekMPxMG3Sr9TF3\") { TDTime = \"3:14.061\"; TDGoal = 194061; }\nif(Map.MapInfo.MapUid == \"dTDcCij9duFSlYgAycE__0VkHu1\") { TDTime = \"1:01.857\"; TDGoal = 61857; }\nif(Map.MapInfo.MapUid == \"Iw89lemUd0HBXx2RAcOGiabSqm6\") { TDTime = \"0:58.548\"; TDGoal = 58548; }\nif(Map.MapInfo.MapUid == \"alILbsbtcdzR1bYJDDd36n26MGm\") { TDTime = \"0:43.971\"; TDGoal = 43971; }\nif(Map.MapInfo.MapUid == \"gXrH4ISiKX2nqFLn7xKdwe8u369\") { TDTime = \"0:54.698\"; TDGoal = 54698; }\nif(Map.MapInfo.MapUid == \"jV1HYr_Vp3uijy8jgaC5TkHkRs\") { TDTime = \"1:03.776\"; TDGoal = 63776; }");
+        src=src.Replace("if(Solo_ChallengeAuthorIsPossible) Count_InstancesY += 1;","Count_InstancesY += 2;\n" + stockGoalRules);
         src=src.Replace("if(Solo_ChallengeAuthorIsPossible)","if(True)");
         src=src.Replace("{{{TMC_MEDAL_AUTHOR}}},","{{{TMC_MEDAL_PLAYER}}}, {{{TMC_MEDAL_PLAYER}}},");
         src=src.Replace("\"{{{Medals::GetCompletMedalName(TMC_MEDAL_AUTHOR)}}}\",","\"STM\", \"RTM  /  AUTHOR\",");
@@ -1417,9 +1658,9 @@ bool CheckStock() {
     yield();
     if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt","a64002f04487cb535e7f6f0385a7b6c8a5b6dfb77773289f2767144b5dfcaf8b","d650250a65f7964e2527c544b691ee0e09eb608eb6a0abae2cfa5d1b709f2253","Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt"))return false;
     yield();
-    if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt","2f853bc98addb2f71327cfc3ffdb063070ce08782daae2fbe371ea22eb1d19cd","6ad6e3f699992022c3b9abd4cca2af4a0bfff02e65d425feec5693c8dee9544c","Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt"))return false;
+    if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt","Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt","2f853bc98addb2f71327cfc3ffdb063070ce08782daae2fbe371ea22eb1d19cd","c8212bda146beb2403de10bf9c00b419888d72f064d5d0a40f5c6d5818b8a996","Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt"))return false;
     yield();
-    if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/LB_PairingPad.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_PairingPad.Script.txt","1e7ded339757be6e5ceb200d1aa56bca5edb8fba75b1d5afd50a2e34a582be36","35e86ba55e0a8da9cbb1eef8a94b5740797dd84b10e2246822ff689e702f7a10","Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt;Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt"))return false;
+    if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/LB_PairingPad.Script.txt","Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_PairingPad.Script.txt","1e7ded339757be6e5ceb200d1aa56bca5edb8fba75b1d5afd50a2e34a582be36","cb068c70c62b64af5915daa4ea838ff585d655032377985e464f57cd2de6f9eb","Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt;Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt"))return false;
     yield();
     if(!StockFile("Libs/TrackMania/Ingame/UI/SplitScreenLibManialinkCoef.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/SplitScreenLibManialinkCoef.Script.txt","76ec94ba9ab19bc0dceacf46723008dbb609a3bd91e1fc4982e42e766476438c","76ec94ba9ab19bc0dceacf46723008dbb609a3bd91e1fc4982e42e766476438c",""))return false;
     yield();
@@ -1433,11 +1674,11 @@ bool CheckStock() {
     yield();
     if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/LB_RecordCenter.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_RecordCenter.Script.txt","cbbab7fe9b0a3dd596bd765dfc31b8ca8eb9325f0c1027cc3ba0aa1b8264ec97","d0388f4e9cda833865be247ac35fe72fa61d6c4361c3e264392b07ce8b11c28e","Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Trackmania/Ingame/UI/UIButtonNamesPopup.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIButtonNamesPopup.Script.txt;Libs/Nadeo/MP4/Common/Components/ListDisplayer/LBListDisplayer.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Components/ListDisplayer/LBListDisplayer.Script.txt"))return false;
     yield();
-    if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/LB_MenuAfterRace.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_MenuAfterRace.Script.txt","9825ee4bd6f96ef320cb65a006f9a3daf3c438543ddfefa93b7e0221bb067abe","6ab47074e519dbeb8936cfbde2c3b587b71e26d02a3d5f22f954dffdcdb4c0de","Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt;Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Trackmania/Ingame/UI/UIButtonNamesPopup.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIButtonNamesPopup.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt;Libs/Nadeo/MP4/Common/DesignManialinks.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/DesignManialinks.Script.txt;Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt"))return false;
+    if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/LB_MenuAfterRace.Script.txt","Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_MenuAfterRace.Script.txt","9825ee4bd6f96ef320cb65a006f9a3daf3c438543ddfefa93b7e0221bb067abe","755a87b676dac69338802cfadc526f21fd809755f0243623a20fbde1002a565a","Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt;Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Trackmania/Ingame/UI/UIButtonNamesPopup.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIButtonNamesPopup.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt;Libs/Nadeo/MP4/Common/DesignManialinks.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/DesignManialinks.Script.txt;Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt"))return false;
     yield();
-    if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/LB_MenuStart.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_MenuStart.Script.txt","ab92a680055f19516b58f099306e73bc506d3ab8b623a9923d52ae8ea2bc62e4","d7f45bf4eceeb943ec7a602657f34adbc59d0f3b1c462961f9eb963653f4c291","Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt;Libs/Trackmania/Ingame/UI/UIButtonNamesPopup.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIButtonNamesPopup.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt"))return false;
+    if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/LB_MenuStart.Script.txt","Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_MenuStart.Script.txt","ab92a680055f19516b58f099306e73bc506d3ab8b623a9923d52ae8ea2bc62e4","7c83068c76786048a3ae9d61003bdb0b3dfe3ceb26e8912c3a2d080a17a96744","Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt;Libs/Trackmania/Ingame/UI/UIButtonNamesPopup.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIButtonNamesPopup.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt"))return false;
     yield();
-    if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/LB_MedalSelection.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_MedalSelection.Script.txt","e1510e08b6d5c7e410ca29878a76aee111605f6f0ddc1d1a8d7bb129819cbf32","9913af18c62003867138236dba27bdc6ac65466e42aada420a8535e6f64848d4","Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt;Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt"))return false;
+    if(!StockFile("Libs/TrackMania/Ingame/UI/Layers/LB_MedalSelection.Script.txt","Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_MedalSelection.Script.txt","e1510e08b6d5c7e410ca29878a76aee111605f6f0ddc1d1a8d7bb129819cbf32","2bf12b51c1f5ba1a2f7d14cde4e1c428705c14f3c1f2d94c2fe68a3c66e107f4","Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt;Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/Inject_SoloMapInfosBase.Script.txt;Libs/Trackmania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/Inject_QuadsSelector.Script.txt"))return false;
     yield();
     if(!StockFile("Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt","Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt","cbba80a4c3b957c544adb3b619a7bcdb73266f46e3957245ffdb6c45ce579766","cbba80a4c3b957c544adb3b619a7bcdb73266f46e3957245ffdb6c45ce579766",""))return false;
     yield();
@@ -1447,9 +1688,9 @@ bool CheckStock() {
     yield();
     if(!StockFile("Libs/TrackMania/Ingame/UI/UIRankMessage.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIRankMessage.Script.txt","435141f970c6af6c127018683a01435225078fcc288db9ccf89fdcff93b68cbd","435141f970c6af6c127018683a01435225078fcc288db9ccf89fdcff93b68cbd",""))return false;
     yield();
-    if(!StockFile("Libs/TrackMania/Ingame/UI/UIPairingPads.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIPairingPads.Script.txt","424625b05776ba44752d0839d869a6a384e3cba537965d481a2c078864c1a10b","fd5a00ecc949fa96c9b6880f50d71a833899f00c2bed00209ffd0aa602e22532","Libs/Trackmania/Ingame/Game.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Game.Script.txt;Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt;Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt;Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Trackmania/Ingame/UI/UIButtonNamesPopup.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIButtonNamesPopup.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_PairingPad.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_PairingPad.Script.txt"))return false;
+    if(!StockFile("Libs/TrackMania/Ingame/UI/UIPairingPads.Script.txt","Libs/TDStock21/Libs/TrackMania/Ingame/UI/UIPairingPads.Script.txt","424625b05776ba44752d0839d869a6a384e3cba537965d481a2c078864c1a10b","a35115e5127b97bdac7ab80fa8226365dd732018acd872edc71bd6661df86c77","Libs/Trackmania/Ingame/Game.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/Game.Script.txt;Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt;Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt;Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Trackmania/Ingame/UI/UIButtonNamesPopup.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIButtonNamesPopup.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_PairingPad.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_PairingPad.Script.txt"))return false;
     yield();
-    if(!StockFile("Libs/TrackMania/Ingame/UI/UIRewardScreens.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIRewardScreens.Script.txt","009aff6b06be83c13ff8121a49264cc7d46de3dd39f519e7fe497c8707079d02","f3fd47ce4c7f877778a52a402d4c5fdcbdee4dd1e59d4367f6c9a1e0c2126dca","Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt;Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt;Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt;Libs/Trackmania/Ingame/RewardScreens.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/RewardScreens.Script.txt;Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt"))return false;
+    if(!StockFile("Libs/TrackMania/Ingame/UI/UIRewardScreens.Script.txt","Libs/TDStock21/Libs/TrackMania/Ingame/UI/UIRewardScreens.Script.txt","009aff6b06be83c13ff8121a49264cc7d46de3dd39f519e7fe497c8707079d02","f3e815813706d4a601918eba1c19e21cc4b75ff6f458049963bca2ef2330cab3","Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt;Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt;Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt;Libs/Trackmania/Ingame/RewardScreens.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/RewardScreens.Script.txt;Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt"))return false;
     yield();
     if(!StockFile("Libs/TrackMania/Ingame/UI/UI.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/UI.Script.txt","fd86c777d5c568ed3bfa73782f5d0ce0d79ad93179c2eb49b0d07bd350cd7bac","9c0bccdd909e4619fa8c9afc7150397999fb3be83efc1f9cd942da72f88159b8","Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/Manialink3WPrevAnims.Script.txt;Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt;Libs/Trackmania/HSVColors.Script.txt|Libs/TDStock11/Libs/TrackMania/HSVColors.Script.txt;Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt;Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt;Libs/Trackmania/Prompter2.Script.txt|Libs/TDStock11/Libs/TrackMania/Prompter2.Script.txt;Libs/Trackmania/Ingame/UI/SplitScreenLibManialinkCoef.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/SplitScreenLibManialinkCoef.Script.txt"))return false;
     yield();
@@ -1459,11 +1700,11 @@ bool CheckStock() {
     yield();
     if(!StockFile("Libs/Nadeo/Common/APIs/PlayerGroups.Script.txt","Libs/TDStock11/Libs/Nadeo/Common/APIs/PlayerGroups.Script.txt","634c248329bf7a6cf6316134b0ed34f9586a01e41ae7eb4c642c0313a7a8d64b","634c248329bf7a6cf6316134b0ed34f9586a01e41ae7eb4c642c0313a7a8d64b",""))return false;
     yield();
-    if(!StockFile("Libs/TrackMania/Ingame/UI/UICampaign.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/UICampaign.Script.txt","4f7f7cb87a5e0fe5b29af36dd8b5501bac490ba005fe8d92665c996a4793b13f","5f2402ab3e792a67e5d034ebac39033600adc54ed5862fc306b580715613c4ef","Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt;Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt;Libs/Trackmania/Ingame/UI/UIButtonNamesPopup.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIButtonNamesPopup.Script.txt;Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_MedalSelection.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_MedalSelection.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_MenuStart.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_MenuStart.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_MenuAfterRace.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_MenuAfterRace.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_RecordCenter.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_RecordCenter.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_WorldRecord.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_WorldRecord.Script.txt"))return false;
+    if(!StockFile("Libs/TrackMania/Ingame/UI/UICampaign.Script.txt","Libs/TDStock21/Libs/TrackMania/Ingame/UI/UICampaign.Script.txt","4f7f7cb87a5e0fe5b29af36dd8b5501bac490ba005fe8d92665c996a4793b13f","e4008aeb8b9fe531274b1e6884e41cb3270321e44a39a1442a00294e5b13ea8d","Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt;Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt;Libs/Trackmania/Ingame/UI/UIButtonNamesPopup.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIButtonNamesPopup.Script.txt;Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_MedalSelection.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_MedalSelection.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_MenuStart.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_MenuStart.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_MenuAfterRace.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/UI/Layers/LB_MenuAfterRace.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_RecordCenter.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_RecordCenter.Script.txt;Libs/Trackmania/Ingame/UI/Layers/LB_WorldRecord.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/Layers/LB_WorldRecord.Script.txt"))return false;
     yield();
     if(!StockFile("Libs/TrackMania/Ingame/UI/UISequences.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/UI/UISequences.Script.txt","25a82e82ef81ea6fbad28a9ad2610e48ec82758b7d2df8c9d8eebaffa5515d16","44a2af96fdb1b7a9d2dd44d61019916d7c77ede678ec5ef53f0483f6df501293","Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt;Libs/Trackmania/Ingame/Ghosts.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Ghosts.Script.txt;Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/ManialinkTools/UIPadButtons.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/ManialinkTools/FontManager.Script.txt"))return false;
     yield();
-    if(!StockFile("Libs/TrackMania/Ingame/Game.Script.txt","Libs/TDStock11/Libs/TrackMania/Ingame/Game.Script.txt","62cd785b8119dc6a364c95326626f958ef8e9c347739dd8d88625f9c8114eb1b","3db91ca50f16aa05a5719ce37e07e47bf117f40fa4c7559f731dda0961d3d7f0","Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt;Libs/Trackmania/Ingame/UI/UI.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UI.Script.txt;Libs/Trackmania/Ingame/UI/UIRewardScreens.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIRewardScreens.Script.txt;Libs/Trackmania/Ingame/UI/UIPairingPads.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIPairingPads.Script.txt;Libs/Trackmania/Ingame/UI/UIRankMessage.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIRankMessage.Script.txt;Libs/Trackmania/Ingame/UI/UIButtonNamesPopup.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIButtonNamesPopup.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt"))return false;
+    if(!StockFile("Libs/TrackMania/Ingame/Game.Script.txt","Libs/TDStock21/Libs/TrackMania/Ingame/Game.Script.txt","62cd785b8119dc6a364c95326626f958ef8e9c347739dd8d88625f9c8114eb1b","b6e17661262d243ee33e25fc302c6dc38536b7bc593c89448afc3d30126bc921","Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt;Libs/Trackmania/Ingame/UI/UI.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UI.Script.txt;Libs/Trackmania/Ingame/UI/UIRewardScreens.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/UI/UIRewardScreens.Script.txt;Libs/Trackmania/Ingame/UI/UIPairingPads.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/UI/UIPairingPads.Script.txt;Libs/Trackmania/Ingame/UI/UIRankMessage.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIRankMessage.Script.txt;Libs/Trackmania/Ingame/UI/UIButtonNamesPopup.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UIButtonNamesPopup.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt"))return false;
     yield();
     if(!StockFile("Libs/Nadeo/Common/Components/ListDisplayer/ListDisplayerController_Ingame.Script.txt","Libs/TDStock11/Libs/Nadeo/Common/Components/ListDisplayer/ListDisplayerController_Ingame.Script.txt","62a0162cbd69b0318aa5e543e789f283f9b3ae9d2204493f1065be3d07a5b099","62a0162cbd69b0318aa5e543e789f283f9b3ae9d2204493f1065be3d07a5b099",""))return false;
     yield();
@@ -1483,9 +1724,9 @@ bool CheckStock() {
     yield();
     if(!StockFile("Modes/TrackMania/ModeBase.Script.txt","Libs/TDStock11/Modes/TrackMania/ModeBase.Script.txt","2c340be4bc831a2ff806ff1c09f73eeae19236e92d037d6f8e8fcdfbaa45d594","7180ed3f647425b4f51916458c1ebd469f3829416c4d2c1fde356f3ae534e3af","Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Ingame/IngameLayers.Script.txt"))return false;
     yield();
-    if(!StockFile("Modes/TrackMania/LocalTimeAttackBase2.Script.txt","Libs/TDStock11/Modes/TrackMania/LocalTimeAttackBase2.Script.txt","9f392dee83481faa922438e07a714f13633fb5c215837e78af5b40d059ab4db9","76d3c9be9435aaa5e3c19000ac50d749028fa2634195ccfd4c3acfe505665326","Modes/TrackMania/ModeBase.Script.txt|Libs/TDStock11/Modes/TrackMania/ModeBase.Script.txt;Libs/Trackmania/Ingame/Ghosts.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Ghosts.Script.txt;Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Trackmania/Ingame/FlavourText.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/FlavourText.Script.txt;Libs/Trackmania/Ingame/RewardScreens.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/RewardScreens.Script.txt;Libs/Nadeo/MP4/Common/GlobalVariables.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/GlobalVariables.Script.txt;Libs/Nadeo/MP4/Common/SharedVariables.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/SharedVariables.Script.txt;Libs/Nadeo/Common/Components/ListDisplayer/ListDisplayerController_Ingame.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Components/ListDisplayer/ListDisplayerController_Ingame.Script.txt;Libs/Trackmania/Ingame/Game.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Game.Script.txt;Libs/Trackmania/Ingame/UI/UISequences.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UISequences.Script.txt;Libs/Trackmania/Ingame/UI/UICampaign.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UICampaign.Script.txt;Libs/Nadeo/Common/APIs/PlayerGroups.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/APIs/PlayerGroups.Script.txt"))return false;
+    if(!StockFile("Modes/TrackMania/LocalTimeAttackBase2.Script.txt","Libs/TDStock21/Modes/TrackMania/LocalTimeAttackBase2.Script.txt","9f392dee83481faa922438e07a714f13633fb5c215837e78af5b40d059ab4db9","300b6005138785ed52686289565a62b74d7307e4e2686484a56934b52a104c8a","Modes/TrackMania/ModeBase.Script.txt|Libs/TDStock11/Modes/TrackMania/ModeBase.Script.txt;Libs/Trackmania/Ingame/Ghosts.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Ghosts.Script.txt;Libs/Trackmania/Ingame/Medals.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/Medals.Script.txt;Libs/Nadeo/MP4/Common/Colors.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/Colors.Script.txt;Libs/Trackmania/Ingame/FlavourText.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/FlavourText.Script.txt;Libs/Trackmania/Ingame/RewardScreens.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/RewardScreens.Script.txt;Libs/Nadeo/MP4/Common/GlobalVariables.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/GlobalVariables.Script.txt;Libs/Nadeo/MP4/Common/SharedVariables.Script.txt|Libs/TDStock11/Libs/Nadeo/MP4/Common/SharedVariables.Script.txt;Libs/Nadeo/Common/Components/ListDisplayer/ListDisplayerController_Ingame.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/Components/ListDisplayer/ListDisplayerController_Ingame.Script.txt;Libs/Trackmania/Ingame/Game.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/Game.Script.txt;Libs/Trackmania/Ingame/UI/UISequences.Script.txt|Libs/TDStock11/Libs/TrackMania/Ingame/UI/UISequences.Script.txt;Libs/Trackmania/Ingame/UI/UICampaign.Script.txt|Libs/TDStock21/Libs/TrackMania/Ingame/UI/UICampaign.Script.txt;Libs/Nadeo/Common/APIs/PlayerGroups.Script.txt|Libs/TDStock11/Libs/Nadeo/Common/APIs/PlayerGroups.Script.txt"))return false;
     yield();
-    if(!StockFile("Modes/TrackMania/SingleMap.Script.txt","Modes/TrackMania/TDStock11.Script.txt","8f1e2a11203eb3535313e1f264435c3b1ce21ac10ef654fc7b3b25971a7b5efd","629c47e0a73be7a759aeecddeabc9944d84ff4fecfc153f3c052bfa1c2496830","Modes/TrackMania/LocalTimeAttackBase2.Script.txt|Libs/TDStock11/Modes/TrackMania/LocalTimeAttackBase2.Script.txt"))return false;
+    if(!StockFile("Modes/TrackMania/SingleMap.Script.txt","Modes/TrackMania/TDStock21.Script.txt","8f1e2a11203eb3535313e1f264435c3b1ce21ac10ef654fc7b3b25971a7b5efd","fe239d58fee597ba58352c8e8b8e16b4d5e238be2cf15b4b8fd50dd4c0699d92","Modes/TrackMania/LocalTimeAttackBase2.Script.txt|Libs/TDStock21/Modes/TrackMania/LocalTimeAttackBase2.Script.txt"))return false;
     yield();
     // MP4 caches this directory separately from Scripts. Only refresh the
     // parent listing and our own subtree, never all of UserData.
@@ -1549,6 +1790,7 @@ void ResetGates(){
     gateLeases.Resize(0);gateEntered=false;gateMap="";gateExpected=0;
 }
 void RaiseGate(uint expected,const string &in name,bool air,uint units,const string &in trigger,const vec3 &in stock,const vec3 &in raised){
+    if(PartOwns(name))return;
     GateLease@ g=GateLease();
     g.name=name;g.air=air;g.units=units;g.trigger=trigger;
     g.stock=stock;g.raised=raised;g.expected=expected;gateExpected+=expected;
@@ -1910,15 +2152,22 @@ void ObserveCopies(CGameManiaPlanet@ app){
     uint matched=0;
     for(uint i=0;i<map.Blocks.Length;i++){
         auto b=map.Blocks[i];
-        if(b is null || b.BlockInfo is null || b.BlockInfoVariantIndex!=0)continue;
+        if(b is null || b.BlockInfo is null)continue;
         string id=string(b.BlockInfo.IdName);
-        int k=CopySlot(id);if(k<0 || (b.IsGround && k!=4))continue;
+        if(uid==partsUid && warmUid==uid && !partsActive && KeepPart(b,id))matched++;
+        int k=CopySlot(id);if(k<0 || b.BlockInfoVariantIndex!=0 || (b.IsGround && k!=4))continue;
         auto fid=GetFidFromNod(b.BlockInfo);if(fid is null)continue;
         string prefix=k==3?"GameData/Canyon/":"GameData/Lagoon/";
         string want=prefix+"GameCtnBlockInfo/GameCtnBlockInfoClassic/"+id+".EDClassic.Gbx";
         string actual=Fids::GetFullPath(fid).Replace("\\","/");
         if(k>=4)want=RoadStock(uint(k-4));
-        if(!GateTriggerName(actual,want) || (k<4 && actual==want))continue;
+        if(!GateTriggerName(actual.ToLower(),want.ToLower())){
+            print("Race block source mismatch "+id+" "+actual);continue;
+        }
+        if(k<4 && actual.ToLower()==want.ToLower()){
+            if(uid=="" || uid!=partsUid || warmUid!=uid)continue;
+            print("Campaign base variant "+id);
+        }
         @raceCopies[k]=b.BlockInfo;
         print("Race copy "+id+" cells="+b.BlockUnitsE.Length+" expected="+b.BlockInfo.VariantBaseAir.BlockUnitInfos.Length);
         matched++;
@@ -1931,6 +2180,7 @@ void ObserveCopies(CGameManiaPlanet@ app){
 void PlanCopies(const string &in uid,const string &in file,uint group){
     bool repeat=uid==retryUid;retryUid="";CancelWarm();
     bool cold=RoadCold(uid);
+    if(PartsCold(uid))cold=true;
         if(useTurboMagnets && uid=="PwqKtpp9AeWdklb2e6n1FHi_Qyf" && raceCopies[0] is null)cold=true;
     if(useTurboMagnets && uid=="VFiGxwPZT__VymNhHvzC7lSKsDc" && raceCopies[0] is null)cold=true;
     if(useTurboMagnets && uid=="Ouw0TlRpJ7VSBmK1FgQowyVTAab" && raceCopies[0] is null)cold=true;
@@ -2204,6 +2454,7 @@ void ShadeIndex(string uid,string hash,uint size,uint a,uint b,uint c,uint d){
     j.hits={a,b,c,d};j.special=(a+b+c+d)>0;shadeJobs.InsertLast(j);
 }
 void ShadeInit(){
+    InitForestChecks();
     if(shadeJobs.Length>0)return;
         InitLights();
     ShadeIndex("rdClvxHy8JgOjrNrEbK4X5Jj7V","0c6ec3298811648097cdd47826f02dfbd18b467124536a06b4a7eba7e7c9ec18",501973,0,0,0,0);
@@ -2409,8 +2660,8 @@ void ShadeInit(){
 }
 string ShadeScript(){return "#RequireContext CGameEditorPluginMap\nmain() {\n    wait(IsEditorReadyForRequest);\n    log(\"TNS shadow job \"^MapFileName);\n    if (MapFileName==\"TNSLight613warm.Map.Gbx\") {\n        for (I,1,90) { yield; }\n        QuickQuit();\n    } else if (MapFileName==\"TNSLight613check.Map.Gbx\" || MapFileName==\"TNSLight613high.Map.Gbx\") {\n        for (I,1,90) { yield; }\n        if (MapFileName==\"TNSLight613high.Map.Gbx\") ComputeShadows(CMapEditorPlugin::ShadowsQuality::High);\n        else ComputeShadows(CMapEditorPlugin::ShadowsQuality::Default);\n        yield;\n        wait(IsEditorReadyForRequest);\n        for (J,1,120) { yield; }\n        SaveMap(\"TNSLight613dry.Map.Gbx\");\n        yield;\n        wait(IsEditorReadyForRequest);\n        for (I,1,30) { yield; }\n        QuickQuit();\n    }\n}\n";}
 string ShadePath(string file){return IO::FromUserGameFolder("Maps/"+file);}
-string ShadeName(uint n){return (RoadTrack(n)?"TNSLight620-":"TNSLight613-")+Digits(n)+".Map.Gbx";}
-string ShadeStamp(uint n){return IO::FromStorageFolder((RoadTrack(n)?"lit620-":"lit613-")+Digits(n)+".txt");}
+string ShadeName(uint n){return (ForestTrack(n)?"TNSLight623-":PartTrack(n)?"TNSLight621-":RoadTrack(n)?"TNSLight620-":"TNSLight613-")+Digits(n)+".Map.Gbx";}
+string ShadeStamp(uint n){return IO::FromStorageFolder((ForestTrack(n)?"lit623-":PartTrack(n)?"lit621-":RoadTrack(n)?"lit620-":"lit613-")+Digits(n)+".txt");}
 string ShadeWorkerPath(){return IO::FromUserGameFolder("Scripts/EditorPlugins/TNSLight613.Script.txt");}
 string ShadeHash(string p){
     if(!IO::FileExists(p))return "";
@@ -2420,6 +2671,7 @@ string ShadeHash(string p){
 }
 bool ShadeDone(uint n){
     string proof=ReadText(ShadeStamp(n));
+    if(ForestTrack(n) && proof!=mapPin[n])return false;
     return proof.Length==64 && ShadeHash(ShadePath(ShadeName(n)))==proof;
 }
 string ShadeRoute(string file,string uid){
@@ -2430,7 +2682,7 @@ string ShadeRoute(string file,string uid){
     return file;
 }
 void ShadeRestore(){
-    RestoreRoads();RoadMapChanged("");
+    ChangeParts("");RestoreRoads();RoadMapChanged("");
     for(uint i=0;i<4;i++){
         if(shadeBefore[i] !is null && shadeHosts[i].VariantBaseAir is shadeDonors[i].VariantBaseAir)
             @shadeHosts[i].VariantBaseAir=shadeBefore[i];
@@ -2471,6 +2723,7 @@ void ShadeEditor(CGameManiaPlanet@ app,ShadeJob@ j,bool warm,bool high=false){
         auto map=app.RootMap;
         auto f=GetFidFromNod(map);
         if(map.MapInfo.MapUid!=j.uid || f is null || string(f.FileName)!=file)throw("Unexpected editor map");
+        EditorParts(map,j.uid,warm);
         CheckRoadEditor(map,j.uid,warm);
         if(j.special){
             array<uint> count(4);
@@ -2523,11 +2776,12 @@ void ShadeOne(CGameManiaPlanet@ app,uint n){
     if(IO::FileExists(a)||IO::FileExists(b)||IO::FileExists(d)||IO::FileExists(hi))throw("Existing shadow work files");
     TnsLight original;original.load(p,4);
     if(shadeStop)return;
-    if(j.special || RoadTrack(n)){
+    if(j.special || RoadTrack(n) || PartTrack(n)){
         ShadeWrite(a,ReadPart(p,0,j.size));
         ShadeEditor(app,j,true);
         if(ShadeHash(a)!=j.hash)throw("Warm file changed");
         IO::Delete(a);
+        if(PartTrack(n) && !BeginParts(j.uid))throw("Run Install / Resume for the revised Turbo blocks.");
         if(j.special)ShadeSwap();
         if(RoadTrack(n)){
             BeginRoads(j.uid);
@@ -2578,6 +2832,10 @@ void ShadeRun(){
         for(uint n=shadeFrom;n<=shadeTo && !shadeStop;n++){
             shadeStatus="Track "+Digits(n);
             if(!Ready(app)||!InTurbo(app)||app.Editor !is null)throw("Title not ready");
+            if(PartTrack(n) && n!=163){
+                if(shadeFrom==shadeTo)throw(ForestTrack(n)?"Use Download missing lighting for the corrected checkpoint.":"Revised blocks use the original track lighting.");
+                continue;
+            }
             if(n==163){
                 if(shadeFrom==shadeTo)throw("163 uses original lighting. MP4 editor incompatible.");
                 failures++;continue;
@@ -2643,36 +2901,36 @@ void RegisterLight(uint n,uint size,string pin,string result){
     lightBytes[n]=size;lightPin[n]=pin;mapPin[n]=result;
 }
 void InitLights(){
-        RegisterLight(1,795503,"c3217b17af898d5bae83dc9471c09a4d6951670a68e4b469025d9d376b0d4ccc","4861bde6c3624c63c284ef974d4b28fbab81ea712d18ef92a35ff55475ee7804");
-    RegisterLight(2,779713,"0f1938b449cc7692dfc6a981e82b3520af44617ca813cb750830d7ae85510cf7","7136091318f28363abe8eeae2b4783ed475e01682165975fff895ebfb4c52683");
-    RegisterLight(3,810372,"52f2d8d9571a0cd36c33f960fc76a95223515b269c4c7945f20425f869ef7056","d1ee6ec0350cd6df24958a2c9e1498057032c90e2aad00b5d6216c0bb46c5d0f");
-    RegisterLight(4,760724,"fe6978e8d3b139dbaaad13dfc3171aaeb1a4408d3a0b940547051a5294bf822e","d72f296c40b443ad39452ede4385cc4b841de2e59b9a1a47e9047805f94a78b0");
+        // 1 awaits a matching editor bake.
+    // 2 awaits a matching editor bake.
+    // 3 awaits a matching editor bake.
+    // 4 awaits a matching editor bake.
     RegisterLight(5,722925,"997ca6aea9e46b430a44aedea777738335a187c7b67e7e505d367b0ef911b0ae","30e50dc628373d4bd0f8125c0c4761ee4623a4b54d3a19627b1807ff1ce64d70");
-    RegisterLight(6,812587,"66d850f347c2adbfe1cef524b9ad9d0beeaefa01de425b9e5645f3ea826abe42","2988368464b3bfc5e0ed9a82276fa7975dce72e3e41eb19e03fb52055db6bc9d");
-    RegisterLight(7,753670,"777379f72a00c0594d217bcc22260aa9062ebd75dafb76c5f5b891f2563c4fee","a1db774b5404c16fdf604d44669e0121622888bf9c5293247bf5d336a3870dba");
-    RegisterLight(8,839525,"a0a3242756cc5f4d75a31cfd1762c9ef56ecb8dee959cadabe34d6bfa03aa48e","cbab95898c6751ecdf982977c4cceb5071054d85f92bcf5099eca5a91e2be215");
-    RegisterLight(9,800107,"25ec13b6190470503dc04794db6cecc52e98ea2be44010532f5f78f851c87ae8","9b9ab74e7203e76225d17d4bdcab6af63ff5f887a12de33225c13bae4f5bd873");
+    // 6 awaits a matching editor bake.
+    // 7 awaits a matching editor bake.
+    // 8 awaits a matching editor bake.
+    // 9 awaits a matching editor bake.
     RegisterLight(10,812821,"a4ec748060d1bfeb4810648ded8cc3f706f651f003d158b383d45f382b63091a","c1fbadffb52777db7f7a448769eff8c8501895b5cb34e337a21470924f719662");
-    RegisterLight(11,973565,"8c2acc58eb484fd8f6e721630c74b5912f76866b242d92d2cf80e3620547599e","180862e63a0bbe7e80a26b30b7e5f579c7f90663de38d9f22b5ce4c04e00b064");
-    RegisterLight(12,970229,"62fc8c6d87186a3edb41bbc8af1f29271207a51c0f911c9a2e85ffb986aa9d83","63b80d6c4db533ba0bf72dc7ae30d2392e73c010e8d4cb5670dd115a67c70ff7");
-    RegisterLight(13,948293,"7d242b38329a6566209d74dc58bd18e2fa7e6ebf3c539b58db9a2e51f5aadef4","7c7aa129f62aa0b0ecc38068ed61b2ebf36e032476598473d546236e8ec09b7c");
-    RegisterLight(14,822357,"292ab59b7d628a3a8a47b5512670735de1dbf5bb8bd110f15cdb59c74e1ae23d","d2d1fa04713f1eb8e9a56bf09d8d3251b4a444f99367133827e6d47672d5223a");
+    // 11 awaits a matching editor bake.
+    // 12 awaits a matching editor bake.
+    // 13 awaits a matching editor bake.
+    // 14 awaits a matching editor bake.
     RegisterLight(15,835738,"7a581cb062f023c9fbe2baad75bbef47af061d30c75319c62a12bef4977f7123","02addf114c2ca77cbb1df1c3659751fda6d7504cbe6c1f18d50fe02d10e14b26");
-    RegisterLight(16,837494,"a208785e6f8de17d70834294b9f07d2f80e3e28e0ad12d44ceaf795ff91ea516","fabe65e9beab8f84fbe000cea356564187d327dacd545ad0abf89304e4e7fa38");
-    RegisterLight(17,923584,"fe7f55823e92b24c833a149110158bde484a296d2e31e75e8ff76ceef01a9e6a","36753c8175ba0c02f0da371b7c0b79fe782f53ee60895cbaa60ca646f83079da");
-    RegisterLight(18,909585,"3c3159f8d911f9c40e0f4d2171abdc67408dbc466a8d8bc8c91419e92df1375d","06db933b78e64ab9814a6dfc699fbe552bd9bb58c45260d1241ffd6db1b18905");
-    RegisterLight(19,967219,"523b8634c53e574e9fb769e555cce0301b46ebbc9961ea02a0c1404e26af92ee","c317c65a5f1d79349a3e1b8bb44884eafd5191c99c1deae68f2c2317c7692e29");
+    // 16 awaits a matching editor bake.
+    // 17 awaits a matching editor bake.
+    // 18 awaits a matching editor bake.
+    // 19 awaits a matching editor bake.
     RegisterLight(20,817707,"0747ba93b11ce1866be268d2420a825f7ee5b6fca14803f3d684ef76075ab945","36329479652f7e24759654b900dfc7c61b29c3632a869584df5ba223cf25ca86");
-    RegisterLight(21,713642,"8abd042297200989365bbb8e48d403985a343694721350f7f2017434216e588e","14da230dab8bf9eeaea63e854cc8ba73c29f55b445bc7afd6065f8bc8bf32296");
-    RegisterLight(22,867771,"ce508365ecf0a9aef66e959f791f904bdd498040911987cdab8935548d38718f","d31c0d8b25c44cf36754d120ba2b14b91261abc9231370c926abde21eeddb589");
-    RegisterLight(23,715169,"52bace90e62d4b361262d990383ff1eba842e421e9865fc5a6a7453db43875a1","8cfe5288543b2daae2904fb8f8e9a3d674e577d4835a4afe38b5659cc41404cb");
-    RegisterLight(24,677010,"1ca2270594fee49558fcc0220112c0b81fb5f2522213a4c25e297385a7ad698b","eb2b45d8c805437e165829ee3946e004c0c3b589207588e31e332ba981fde526");
+    // 21 awaits a matching editor bake.
+    // 22 awaits a matching editor bake.
+    // 23 awaits a matching editor bake.
+    // 24 awaits a matching editor bake.
     RegisterLight(25,809051,"9bf50476b7174dda036ceaf0fa1dbf1a0c1b01b27c60d757f2414a48b891dc4f","fe3154d2b137a70661ebc35b17c2b37694afb7c4a28632ef86ab1827934983c8");
-    RegisterLight(26,731569,"b077b3357e7e52d19124e60d150a03a8c206888075437ac44bec91c5a7d8f856","91826034c16db4196422fb9bb3ea4058c980bfd71c483be28db7668d0f70f95a");
-    RegisterLight(27,821539,"93403af857ac53d2c12ebf8a0a74c6f96d0b4240ee474c7dfb30c91e68d31da2","a994d58727f3946e535cd20dab2333ef02e2e497df8feb17215c836792443c77");
-    RegisterLight(28,830987,"19ea933027db77d1b52407d0a2557924485dd868e2633cb1d88bc4df6ace248c","7723098d03b78430ff2071ee661def4c6ec79855220a359273c5351a80c7df8f");
-    RegisterLight(29,772389,"767d3ec7fc0a34a1c2ffba487bac6d709ac14bd6cf039452a6d73d57a112e034","9a22dabbe63db1c16f91e121e66a9aa48461cab1aac4e73b62aaf21a50ab51aa");
-    RegisterLight(30,707745,"22617eda7661bdadb332f3eeb90a262acef0055dc1e9726884b4f50df6f82eef","d7e3aebb372fdd162f62208b0425d304f620d29134f9f2e247d5bdee0f5fc1d0");
+    // 26 awaits a matching editor bake.
+    // 27 awaits a matching editor bake.
+    // 28 awaits a matching editor bake.
+    // 29 awaits a matching editor bake.
+    // 30 awaits a matching editor bake.
     RegisterLight(31,738904,"aa3ede768a90d97cf05b0371519a9cc1bc8e16e444cfc9f31e3d31fb0711858a","e3ca6d264f6369ce73b36745d5ad1c2ec7eb2777288db05ceeb69fa85785fa67");
     RegisterLight(32,704098,"4828df3f30588219ae1d12a3b3605cb2c599f42d91dbd13ca9e437d21c1fe94e","6316f846e26a77f2bd3958cab268dbf63b3714415883b313ad668b94abaf8408");
     RegisterLight(33,724623,"051da5894a254f370ef7710f596793853f24387627c20c77c0da02d73b054f24","c4da5ce29c4a8c4d3b5ca01819f156d7a6beef0a3934651d61a76499711281c2");
@@ -2683,36 +2941,36 @@ void InitLights(){
     RegisterLight(38,860578,"71def3ebfbd9e0525ad7901dcd9f74cc22782ee19f62004debeb2609b8b03e1f","f738c8736f1ad14adf5843462e8db24c02df446e0821efe2cc9f7db9bb88c5d1");
     RegisterLight(39,716842,"a105f1967402655faabda70f85644d67a2b51a5c4e98d2002e8291cd59f63676","2822449fcbdaa148d2931ca67391d0d5ae6730a3433b86cbcb41c3205830392d");
     RegisterLight(40,747229,"03ed05990bfc8c13909310f863dfad64fc81f61127174de3cf670e56be471bc4","d4ecb1d28940c82e716f9805a902d21406ce4978d977582ace80696c04d6936b");
-    RegisterLight(41,786604,"b110d3522b39cfebc3350373f4e1648925f8fb68e5b1268c9069e1acc1d26e83","6307445754645e9e83b0070fbd72cb86fa2ec37b9be5c7cbdefb476b4a42a46f");
-    RegisterLight(42,818783,"c58e8fed2d00b968cb7b9243a09708ebee62832b9499c796eb58b059583c5ef6","8446a7f526a1500e7442204d9fa44229dc9faaed3effb64cec4a4b94fecdd7c0");
-    RegisterLight(43,722383,"7544e93055e6a4280ba6af3eef06419f72e149ad302ed63bad16b8a0bad1040f","38209e1be2a7f5603ac4c9584e40e8a7cf9b068279573ad8decee2341d010c61");
-    RegisterLight(44,823329,"422a891bb622bcf2ca8e4b30c3bec1b5f4a78367dee4a4e985afa4c31c1d1391","d05a46b0f9b31122b3cc76bdc10333f5c0f3fde41c5d2d790d295ec33de5f4eb");
-    RegisterLight(45,748879,"56791ff186422cb46e50144cb57557a03732e384a75c542861608d4f0ded7d4a","edfd79ad2db7eda464d28669726b65663b0078270128bec5202cefa3137da166");
-    RegisterLight(46,847504,"0dcdaed027ecf3c1549a6a91c5ad57193748ecb7516c8134834a8567b8c39470","3608ebdd22f9c760a721f54e0cde802b47d0f3f7f311ee7a079d162b94accced");
-    RegisterLight(47,893184,"4ea011f3de8f07a6fbd68578852d8151bf507a4d954ee128bb79a2919a40c58e","2bfe80c4e6e72524adc4bdf296f0c150824cf95ef59204ad91348c99a6f09bc7");
-    RegisterLight(48,978449,"4949ba36f50144c15afd9b450f4c29868c1f9a761f948b68fbd2ecfd74d6498a","35e143fe3a3ce3fe0957f64f11ec74b56ba669a2b25b9dd4e9c85535b0808872");
-    RegisterLight(49,779203,"170f7557345d4c165b342e6e0c98be82089f0123bd91c3e8ea884f2338ea9c64","a6b9b2d3fb2b95724d005118de775d456edea063b2abe79cca09363b96380beb");
-    RegisterLight(50,830064,"83653ba59e8547a1a48210f44210fef6048b2daa5be205c28acadd06698d628d","24996b098e882757b08498e6261384b8b6c945107943e5854b06c9701e3df60d");
-    RegisterLight(51,941195,"44ba0a8ec0c336aabf17b033636b88b114d04c4d1ed91a4117b61c459b24754f","0ac33099d7eb6778d233d4595bcdead8a7b85da6910d8f8029da99e0935ffdae");
-    RegisterLight(52,921852,"b30aa69a504d482b72b4a2c817e3bf6c62af127fd5271cca42d64f6c9ab30e89","2ec102bd191c0d44889d8d0c31a433ac6b779c89e1cf5b2f9c35c1df38d1be29");
-    RegisterLight(53,987155,"412bb3394915dd90b859e1fc77b83492cad34c260c9444bd9ec239361869caea","8c01a8df77559cd488b03ce4d734f514c51b3558b21e480e0ab750f63da6e18e");
-    RegisterLight(54,917399,"75dbcfd4345ad59520a3735bf745b19e12abad7cf76d77f95cc8c510ca2d4a8a","14f078f8b07a6abce716503c2da2d4c6dc0c83cc54653738c6ac4f376b801475");
-    RegisterLight(55,880127,"4034c492e51dd3195a6b53ebbb9876072c1109c5c975825233a573ef8c4cb709","d23b09187ddd4575ac42544a4298ec34499690cd86eaa546f6cefb2abd9f80f7");
-    RegisterLight(56,923223,"de519a117572637a8a761f913727c79ee4643ae52bb39bf0d23a45aff446531c","11e4f716f023f61568f3fce26649516dca335d776b36e690bafca758f5596e49");
-    RegisterLight(57,876165,"e4f11c08535742b61e5a7800886a28cdce0551aca570fd165488d48c73b7cf35","e755fdb014634756cd11d90467efe3370e644106da93c9fcb2947ff0a886ce13");
-    RegisterLight(58,847171,"2ae7cffb5c4d4cc0aeb122fee51d7f0b81102bd6def21846cbc1726935f8af4d","7d10eed64426b2759aae42e4d6983b57ed98a2e8ea21c0b78c60370a0a86961c");
-    RegisterLight(59,907046,"74eeacf21e0ffcb6ca38dcc492274fbd8183b737eb1f5e0b7f1785174fa77c62","ec12dcf51bc1fe2b77d2754f26945eb6e22089891836d2f086a09e042fce156b");
+    // 41 awaits a matching editor bake.
+    // 42 awaits a matching editor bake.
+    // 43 awaits a matching editor bake.
+    // 44 awaits a matching editor bake.
+    // 45 awaits a matching editor bake.
+    // 46 awaits a matching editor bake.
+    // 47 awaits a matching editor bake.
+    // 48 awaits a matching editor bake.
+    // 49 awaits a matching editor bake.
+    // 50 awaits a matching editor bake.
+    // 51 awaits a matching editor bake.
+    // 52 awaits a matching editor bake.
+    // 53 awaits a matching editor bake.
+    // 54 awaits a matching editor bake.
+    // 55 awaits a matching editor bake.
+    // 56 awaits a matching editor bake.
+    // 57 awaits a matching editor bake.
+    // 58 awaits a matching editor bake.
+    // 59 awaits a matching editor bake.
     RegisterLight(60,821156,"a0bd417e26b7459a53c6e71f6bae2908fe5b0b69879ecba2bd7b119888b7603c","a77402825c95c4e6ee4758477634c6417090929f666faa7eb1f8e13e604af9f6");
-    RegisterLight(61,724926,"dc06f969109946d76df9a9f67a7825fb9b17f35d0d72a20c6122457a3079b677","e88967ea4781deb927125396206ee7d61f6d450a44232929bd3664fac510b89f");
-    RegisterLight(62,736354,"fb3e05e2d5eee457a0df0ab33ab05e5d8bf13777ce79ad02625be2a7cb08746a","4f57ea71528c1e2700a8047c30f51679a581bfeb441c36102337c44a0c5f914d");
-    RegisterLight(63,798869,"f645a433c93c719dd7334ca88d5b8066e985f64f36ef4634855310f55c1b62a2","3f257a2cc5feda0a6ba71fafb702ceec0679bf3195978977e58233c8091a5c80");
-    RegisterLight(64,867679,"04a87e940a8dc087bfd603d3285261ee8e352f83477c1ed52ecb27eb90ebfac0","019643dcc4dd0e60ebbf038155d437bf73c577062d801a46910436210acff1ec");
-    RegisterLight(65,682351,"c744fe9899b849e896092881b667accc4751936d29783b260a7fe013b7bccc25","83f35df9de5bff532034726b9a43c0c8ab86cb619eb80c42cee125a28dad53ba");
-    RegisterLight(66,740404,"99c679388941c2ca3fd2a4a3372784e53920af6079b8e02113525076ecfe7432","4837bb245d1b10f349bad904becce8521bb7da85f9dbda145b7e7a85717224a1");
-    RegisterLight(67,772224,"f2f30682b7e9c3aad88bff45a7ffb7b2a11b03a0fe6d2fc96853a22a02792db7","15ef6efabfa8d992272cd47b72a6619a0f390287f5cc82fcbbf14a4b45730116");
-    RegisterLight(68,649542,"fcbc784d8210a9ad0d7c9f1987f64986dc7e36c64761445747fff1a63e6cf4fe","f69c8af8dbc50c79d391d234f4f09ad7c1b597676d44d82b821b52febbf05473");
-    RegisterLight(69,761368,"d1d6bc15a4bde25d3cf05fb159d246e325b31fee074b15f3a7a72486c7e212c4","ac295e824f6f0b15948546fb24ee4f89411400c0414ee4230f056a20e5e5e10b");
-    RegisterLight(70,719279,"12c620296604d8408d819171abdff9c0d4367f5fb65d7098a242ec178fc2feaf","b85d343c354ff486c634dbe04e628fce381031a0e284ac54c822d8a320afd1f4");
+    // 61 awaits a matching editor bake.
+    // 62 awaits a matching editor bake.
+    // 63 awaits a matching editor bake.
+    // 64 awaits a matching editor bake.
+    // 65 awaits a matching editor bake.
+    // 66 awaits a matching editor bake.
+    // 67 awaits a matching editor bake.
+    // 68 awaits a matching editor bake.
+    // 69 awaits a matching editor bake.
+    // 70 awaits a matching editor bake.
     RegisterLight(71,767799,"f9a628ceaf196e552730fe353891b692ce20b92257bde87384161ac853c20bdf","c7073003c4601ee037dd7f288ebb113a1c5954b33e0b0c83a6ad6a61a13befe1");
     RegisterLight(72,665730,"317ebcdeb3748e129c149273dc6a0f3b95cc97e1fadc4bb56660bf6eb644f27e","1e104a2cc736a9c66e86cdd3ec5e608757c65e1b44b19c0f235d306929d7695e");
     RegisterLight(73,1153096,"c991698f2e5ae1205532c393fd3bf4783af30e67c6f122e7b6f531693c9975c6","d677d86359e6afe9894e1e4f5fe5598baf121923ed78c3a1c5e44273bbbb974a");
@@ -2723,36 +2981,36 @@ void InitLights(){
     RegisterLight(78,998408,"4794119c424161b78f717cae01878c3b2a1a1e5ef5ed6553aad589204621b396","7e561083b1c4f2ee006723e146cb2e80ef841d080b8458838d9fb91114a0fe7b");
     RegisterLight(79,704630,"fb8431e6b52619ee6374b8451bcf23c36c0c62b3092294d7cbbdb6cee9f7b837","3b1718196eee019fe30f45f671609a6cf49bc7f401c9d74a9b4a13af85ac3206");
     RegisterLight(80,707747,"bb5a2ff8cf11d9a3eb9b3a9fc8993f22a436164ec0435e9286244362eb974398","a7fa6c58d1a22e53a92d366864abf55a5f748df712c58f44b9dd2f77b8d8e6b7");
-    RegisterLight(81,844585,"6afac4ca4b07128d50540a3d0f09852bf479bba41c6665528d1b758d0624d0b5","27acef855b707dc6deab18a7b2eb17ece33fa9445ae642347932b41b60d9a7b5");
-    RegisterLight(82,962615,"8d2cb5c153043703c4f686bbfa82002c1b1391c91a26a3e97105b26c82ab70e9","3649afb98cab147131361e8288d367d4f3478ef56e2c82e3cf2574207eeb1ff1");
-    RegisterLight(83,935531,"b61e33cb79acfbbacf0b64d9a128e7a2722058f970b644cf9b82f058b78851d9","50103fa98585d2c0a5095dfec314743a75495fd7965f7817af246781fe5353e3");
-    RegisterLight(84,844859,"1c17c69ccc209d4bcbf5f30d81a53eea2a349e695ae4614194175d299a1f7e29","7bca63962331b134bb2cd8f6b8853ddb1814421f4327f9743f006254c79aa143");
-    RegisterLight(85,922291,"fd6ef71aae74114d13f9a22d2544a7fdaad5527d6b86933ad4972877cc6cf08d","98671e11992d859c10663b8e4abf190008809d4a237ce1ea2000bc9eed891e00");
-    RegisterLight(86,730563,"08761448b8b43b455d4b1154e9b13c56ad64d3d6639fa0157fd104163fc9aa0b","ad9c8843e1ac5a11727f5b83ac4c1e4c1bcd2ca6e871460cba1d1a24bb9dca6e");
-    RegisterLight(87,913885,"8416019f33cee411c99aa667f186565664cea49373d81f91caf49597216583ca","c9c8597fa3188088eb5f363b95cfc07e81f8fe12f2392dcecb20d0ded856ad78");
-    RegisterLight(88,906635,"41b46e1242f6e8e140d5c72901f30d06c4aedcfb576a18090b910a7d92d84a95","59c10d660a9e23303fdcf33486e47565c4c135407f54868b3a850c075e00f3d3");
-    RegisterLight(89,695302,"fc2f71a61b3dffca8681d78c959071ea556cae00df14c03b7c2277af82553eb1","d145860957a3c1dc7667089f4f73692de677bca7b7af740a491f0e2c4d64bfcb");
-    RegisterLight(90,938422,"4d9e29bb90d7f2d751d1b4d5611e3b79051ef7bc11947770774e3ca49a52c57e","316a14fb68003193a72418f8c1332cf45e52f2527490b1a5109a3d60a59196be");
-    RegisterLight(91,919450,"a96a1d97b468ba3b737935f144adc06381af636669cb7dc2b90acc0e7d93838d","e2aa05043ae0f0afd58b4f5c1be5d7eccd4da945a1c713c14f3c6232ff19b6c7");
-    RegisterLight(92,886524,"08b73bc530bbc225d98df6b1ad1060681429222875444ca27cf3d2bfc74c8be1","c2c1a718c8c88f239e1337119725efbf89d100b8e70cff11c906e8558c4e3f26");
-    RegisterLight(93,825221,"5c169809cd0523ad9a912e511ef35cea8df699f643760467b42bece78fc1c579","238b03846ef99ae5accfffbd26d68daf7958ee35c4b6ff94ff911846fa52cd91");
-    RegisterLight(94,887410,"9673601b5aed1e228be57e374fb087ed5a4cc33362f8b6fc1a7aebecc14e8148","afd807bda9ae4b44bd6429ef00b1f0d9337637f56df74ee3f75fe69ce9f236c2");
-    RegisterLight(95,884134,"a9e808dc6f1cd84d5471d551fa71c550bd0f0bdebd3ee8cb8e4a6ec2be39063c","8dad2baa691d96fbc20222ed3631cec40f9c4d902f9db81a2c11c740e6853b5c");
-    RegisterLight(96,897404,"c1bb5d9dc7a7c1cd1d8cca86776ae9e9c0f15a1041aac39bc12074df8c434795","f5c2fdd86471eaf5fb6e7593262b427ec52f24e93dffe028aa803ac818e98109");
-    RegisterLight(97,887877,"db8a746fd87a110301f057e6ef3494184f6e36e536999d4af5195144da315f65","e4bc282f0e31ac1ce5a8ecc6e2361f9712911461593f29ab9bcf7b809bf848ab");
-    RegisterLight(98,966549,"c4fdc71070b0a77b69d8d8bf31a0854578c054803a6cf190095ea87fd9a906ba","195ce9622d00582c09ea54a249e33c0b1292bc15c387be0b28b40f9c9909f31e");
-    RegisterLight(99,963124,"6a3c45692641e06201f393642c39b7f67418a6fb9d0ab79c023bc11a7f87402d","844638b058fd4a322b0a3f200c70afe1c00d18a62b16eda2572cdc6a797bf283");
-    RegisterLight(100,949757,"ddabc7385db8011a485018a1ec308275f7491ecc085e96c4475ef48616df8886","f5bcb16717bdca30b096416d8410bcb417f131a3b94f8d35bead6d62d9e6612e");
-    RegisterLight(101,818755,"5f21322f68f01c84016ff795d66d952e3dd7502403f6f6abc858b6b1941a0b36","3627feaf67fab3b8a9ff637562641b7bf541e3525a0329df4f65962378c8a9b8");
-    RegisterLight(102,800887,"28767357c6dfec41c0dc8901449850427ab1ae6a61df3f4acd4cafa3cb505783","bfb99d3cef5714aa4cd1f35464d4f8a51e7b17c3a8fb7be97af55be9737fc713");
-    RegisterLight(103,811361,"65012d2093cad54f29437a3a54726e52cda45cefaed31e12c9a4ae00513cf82e","6a1c08e73a8c5f794c55e59b7ba79d14533e0cfed21791b69a6916e356aa297f");
-    RegisterLight(104,635393,"2988478831f7eeda5a4a9e4416dac55bb472b95c9b87172c126cb48ee81a9b9f","575de3a283a80c34c1d203543325e912add1f51aa36d84589f6518c94c3d7843");
-    RegisterLight(105,740649,"d8732eeb3b1da4850bd766cf291cae83e3b8f6989e0cbc01aeb720c9c145833f","c0030b342a78a5ec39a9ae1b51add827c752e46ee86a8f3e29fb5572afce04a3");
-    RegisterLight(106,702899,"2c827f38053459920a62e9a94d6d25726dc705e308a75ff42b76eebca8d9b79c","99fceea98f7ab8da46edef7825e5d302ca5efc5fae32e31c8c49609d077961be");
-    RegisterLight(107,778912,"3ae96151c01fd04dbc458c45ea18ebdb23ad7ea7dda06e1841aefd6a5f126ecb","87337f6915ba08b5f2a96f68429902602d3c06642805ddcb84739fb8256ee1c2");
-    RegisterLight(108,808695,"7ef7590437783a6a8938acece86d358a69b974d641ae03578328f341ef05ec87","fa15267f8fca49ea49132348b1d111517631f9600164ecbabee5cdd0a764d444");
-    RegisterLight(109,738711,"d5ba030c30dc255a7d9fe722ae4ddfe8451e3eb01cbed54a53647a708d91e3f5","9f9c0cd9f5e655950da0803dfb0cbb8a93d4a50fa84a84c906906ab40a802331");
-    RegisterLight(110,753939,"44aa83285b3729f8ea009c5bf655eabecd23d5c364f66e1561a7dcb7ca3ef1a9","6f831b23a73720b6133a0504f873bb6a6c09ebcccf3c5efd6e0b668ff4df3e5a");
+    // 81 awaits a matching editor bake.
+    // 82 awaits a matching editor bake.
+    // 83 awaits a matching editor bake.
+    // 84 awaits a matching editor bake.
+    // 85 awaits a matching editor bake.
+    // 86 awaits a matching editor bake.
+    // 87 awaits a matching editor bake.
+    // 88 awaits a matching editor bake.
+    // 89 awaits a matching editor bake.
+    // 90 awaits a matching editor bake.
+    RegisterLight(91,933433,"5e5b4a75452812e79d047db74f60ec02c478fe6165bb5d3484b983c65874207c","581d01b37340c88626afec6046d076446e903cde1176e5806a9025e78632e672");
+    // 92 awaits a matching editor bake.
+    // 93 awaits a matching editor bake.
+    // 94 awaits a matching editor bake.
+    // 95 awaits a matching editor bake.
+    // 96 awaits a matching editor bake.
+    // 97 awaits a matching editor bake.
+    // 98 awaits a matching editor bake.
+    // 99 awaits a matching editor bake.
+    // 100 awaits a matching editor bake.
+    // 101 awaits a matching editor bake.
+    // 102 awaits a matching editor bake.
+    // 103 awaits a matching editor bake.
+    // 104 awaits a matching editor bake.
+    // 105 awaits a matching editor bake.
+    // 106 awaits a matching editor bake.
+    // 107 awaits a matching editor bake.
+    // 108 awaits a matching editor bake.
+    // 109 awaits a matching editor bake.
+    // 110 awaits a matching editor bake.
     RegisterLight(111,705109,"03acb4bea5f6af2c22595a0e2de60192d9946563c5a7c257cf587d32bdcd8882","7b9148bdcff399b28075d44ceb665015f51c63622a6b778b2b5ce1d8d6bfe30f");
     RegisterLight(112,910064,"7df09da23140f48d6dc9a67bd2c80fb55563a8c33efe691c41171a03bed7cd94","8f0d7acb177091646766da70058bd3c5baa0b146e544551460fe886f91ddc009");
     RegisterLight(113,940117,"d942f3338d328c281b6aaedc7c5e35effb6fb83e38e1ed490b18ab407d7f9e4b","9aabb3c89c04c4f692665d7de2137f403f2cb8fe43c4688a4c3723169aba3fc5");
@@ -2763,36 +3021,36 @@ void InitLights(){
     RegisterLight(118,686439,"069525bf89aa7847e83f21a8db3fb5bf0336b8855b10b0e25edb85aad8e93739","708c7f3a3d057ff13cf54f75b7cd0a0d11b4284b33a9c9af1b5c00e57b2cc8a3");
     RegisterLight(119,718759,"f006950d3b037035cdf75b04bf806f9fd06058a4682a395c6be0092a1bddcfd6","aa6ff22869706cc8d7e8cb2434df22f8380481fb675b25625b694b88c9cdb81b");
     RegisterLight(120,947705,"d08ea2e33f9547fdcf2fcede85871eab5af7ada88f39ab8d33fd1aee7bf96d30","c92d7ef964b8bb5f853395d6ee6bfbc4424e9f0163b32c01b844ca3905e71293");
-    RegisterLight(121,944752,"ac486c92bb9b0c4bbf1b8b0fa91c406d74f1dde228db2d3ecc68106560585a36","e54ac2b9313db2f78d8e830d88ed62ee6b1ec4224df5f936f9d6c25bd41f4c2d");
-    RegisterLight(122,805303,"ffab86bdb10b02fa5100396ee3a1a47fd951556953aa950db7d023644c71d53f","dbe9c68a0509e507c8a03a0fb0b88ca3f5860346fa65fa539e89180c94e43f9d");
-    RegisterLight(123,864624,"ebf7e849d4ab284613eb370c31f0e3c3ef15ff58aaa1bcda5462ce4496632f94","a7be4d14b4de8d3f2b9fc13f6df2b4090d70fabf91c0c1ee5e41626dbc2f35ec");
-    RegisterLight(124,843858,"68cde606339df0ba5047046582987148c5b461bbe98fd16ab88f0bb6162972e2","57d69dc0ec29da9430101fc23d0a57063cb25f27f9b7aedd37f34f48f8600b64");
-    RegisterLight(125,917443,"36e65dfc649ba4e4dce612d9f1034e2e463482033aa114653c121eda08673eaf","852a183ad6acc19aa4971ee24b52c5ade364b35232f5d9a01a25fe82a8874180");
-    RegisterLight(126,704777,"880225877ada53b21fe55ff2fb881926cecde5d6d7b9d384f52986578a9b6280","ae9799c1d6b63efb3f0af36ee5dbcd00709370dfa2cb1d068081b39fb40cdd82");
-    RegisterLight(127,863388,"61aa7d471c2d97daa16219f324bc7ebb241f5c08800bc3b8ecc6d6b8d3656a83","6e79260c0fe17ccf3544665435a9a99941addcfb1c0a6d5760d9c68411a4db32");
-    RegisterLight(128,708484,"46fd00a58bae5470ab1a4f34e30a36976540988a3f505c593f665399db0f4f02","f90307b7fe8bab648d7ee45562be093fd0e1fd09d26daace7ef0e39fa5196809");
-    RegisterLight(129,832922,"695373d8fa37561c66ba74d7854ee32526b447cb1c8cf16d0dff8537c3acacba","ad2cb2626c6eb4af9ed5a94a127447903cf1ae4acc17fc14f0119de950323015");
-    RegisterLight(130,743877,"af581d49af5ce2d557192d662fedfbb822b04c1f4cffdc02b4c767d720d3336f","e71e5021ffca5613be98866f0ddaa63d88e22abfe880a0c0d8804cfd8bad73b0");
-    RegisterLight(131,964752,"a6196c83f477308f53054af7942ea72dd12a22866166568e2e3832920e88626e","9d87c6591c23cf0d5166b2e97f0d091fcf4a86ed3fa62c7f563d46e24b1092e6");
-    RegisterLight(132,811747,"c56d9b25264819d477d293ad37619508a00c27bba8148e5bf45746a37935522d","38d1644e7793f43084203e120b767425919e3906cf59ff4965c37680b89bd78c");
-    RegisterLight(133,1089054,"4ea1e885b7908fd1d7b61d84f8a21ac527af0fca20beaaf1c02ff4224b5fca1f","a8e4c1b4b68f9dbb5ae286768bdd02d91c8e37bc7d0fc9a4ec0fc2b2cd7324ec");
-    RegisterLight(134,644103,"7eaf1e297f9f828dd7e3fefd781b265945e0715b95062bb39cd0ef23684648fa","9c9243257b071c26f855627311ebdd74b13545266621c2a23655ac0d6a2254b8");
-    RegisterLight(135,868089,"5ab2976bf1f9aee157fea928275df74f8f638f43a3f44117e826892d01c3e0b9","8b90db4d4f6afc21088148cc9bfecfd3de3a620ade489ed40778da89db855ec0");
-    RegisterLight(136,910473,"6f7aa8f28757e827880105da9ced810e39422bdad83d65c1c3b2411c51fb4999","9e718da34b92273c858536a62f489a9190475ebad2be7f1604a501a7c2827768");
-    RegisterLight(137,880959,"967b6ddc8a0c42f9663265f755fc833e3ae754a38f58d30bde21dfbca60d5881","82436a74c3b0c490a11cfbe90e4c2b2ef35f55a470a3c147ab94bb9b4459af12");
-    RegisterLight(138,785002,"9c28dcc15a9193e762a52c2beaa515bbe4b4a70a764a05e4cd52abc785ab23f3","65feb7a68c3df3201b7b61c68c15967520fd387bd05c8539120b6007a682dd3e");
-    RegisterLight(139,918675,"aac096eb1f2779610c431322fdc10e83d260e8002ffbc64be66ba1edf30b75eb","79afb63117102a724cdd1680801d162f15eb5a66a80a66481cd633b750a8c2cf");
-    RegisterLight(140,951287,"8249cb4f8bc1ed3f376259c8240cfe85f3116a421ea3fe13757bc5bd8901e340","1f411470da718dcd9fb91794612900b24086185f03eb20da4e88563696402b47");
-    RegisterLight(141,816051,"e2e74248b51f0e3590c5ca6b74ac358eb766331b93fb3d8d15bd12bd67d29788","cf2aa875dc32a0270cb88e4a5c7441135a47a77b042ab1b03583effb196c261c");
-    RegisterLight(142,860235,"c15832d8657b7c746f7f8fd0d143aad44402695d24e3302410b6624f3c8fcbb0","38c9cb7a328e3d7b08be759e3e4b29b00b2050352cf4aefd7c638bb4ca0f68ff");
-    RegisterLight(143,828854,"42aab981a87b4e0e55942266d1b3b89b1f81d63e3844ab696420624f21030318","d71667d41eb5d2d44ca0d230f8b2ddad1f4caeb884c219f2317e1e3d3ca96b48");
-    RegisterLight(144,878965,"ac3e54cff22420b1052bf64fa83422b5a68d65892aa02b8ddca0d0317d95edc9","e71d6601f24cb9a619d4c242b968ed36c4906695c6933b58e18ed14e48e9d27a");
-    RegisterLight(145,700775,"17a1e712a948ebfb7f4576868d1d285ffff09afddcaf41dc94480db367bcb46e","afb6e54110f03f5e09546aba344bac2e7820955e81cea95c9675fc2226919f83");
-    RegisterLight(146,910757,"4884c5616b39b9c65cf67c7733cebe41be5051eaab2c9e49f64cdbe220177a2a","238315195073daab5d5acd47516bd50ff12e0d32114903b9b734cf9965012def");
-    RegisterLight(147,908464,"511bd612d74a3f5da365d465518d575f319c42c1e021dd3b75eee551ec4066de","438428c9741866be4e745395008c284d9de2407037a13c900c28136f1fbed752");
-    RegisterLight(148,818962,"3c4c2bd1117eb74b9826e4cbaeb01e87686c9e1afaa54f9a5c10766c81b40183","773142a9221d89689b4aa3f4d6ac654d10dfb69ee6e5ee6ea1d9179a847461f9");
-    RegisterLight(149,847347,"81f8181c7018dc2a37e43bab436ea72a4dd85edb11a82c522ca70613fabd15d5","65fd63d7880c74408d8a1be5a2da834aa19554474c4c1cd9f6b654b81a3f13a6");
-    RegisterLight(150,753407,"664471ea09f562aae04ee0363d18825203a86357bd3d274a2ec78e4a07f30a56","f044f4225dd71fc08fd3ade508cabf28f39b4651b60ba4d5ed2eeaa829caf0ef");
+    // 121 awaits a matching editor bake.
+    // 122 awaits a matching editor bake.
+    // 123 awaits a matching editor bake.
+    // 124 awaits a matching editor bake.
+    // 125 awaits a matching editor bake.
+    // 126 awaits a matching editor bake.
+    // 127 awaits a matching editor bake.
+    // 128 awaits a matching editor bake.
+    // 129 awaits a matching editor bake.
+    // 130 awaits a matching editor bake.
+    RegisterLight(131,961434,"d63c680891d6078909cc4808032234621fb1b6aa25d9e272c027479fe6b872e4","7d12c7778f5a528b0f039f64be06b977ac438245f231fb93a403fb648ed5316d");
+    RegisterLight(132,819743,"be346decd6494ac3863f3d4c4904740469aeedd3495e2bfcc875437fbd96d66a","d2ae0ab941534b2d17afa16650dba709c9d98a78567e005d62ef4b9b95da47d3");
+    RegisterLight(133,1083546,"bd230b2394cb96f05ec85058ce5ed83dc35061d509ccf7bdc1ac5034130e9edd","cd0724dac5d11c1ae06fad8e4e825ba38076ba7e159884eb2f5382303aa84cfa");
+    // 134 awaits a matching editor bake.
+    // 135 awaits a matching editor bake.
+    // 136 awaits a matching editor bake.
+    // 137 awaits a matching editor bake.
+    // 138 awaits a matching editor bake.
+    // 139 awaits a matching editor bake.
+    // 140 awaits a matching editor bake.
+    // 141 awaits a matching editor bake.
+    // 142 awaits a matching editor bake.
+    // 143 awaits a matching editor bake.
+    // 144 awaits a matching editor bake.
+    // 145 awaits a matching editor bake.
+    // 146 awaits a matching editor bake.
+    // 147 awaits a matching editor bake.
+    // 148 awaits a matching editor bake.
+    // 149 awaits a matching editor bake.
+    // 150 awaits a matching editor bake.
     RegisterLight(151,788399,"f10a8caaf6ccb88cd1d0a2d56e5cc173dd0294742a50cd322989e7ea22d714cb","49d03133e1e6c36e0259be327b797be495a2421a57d8a131112d2673e1213c82");
     RegisterLight(152,1073265,"0f204728dc1c26c01925bf8a8e86f0ae05992c22225314044840250e307263cc","9a8362c02400b60a2fab6f04f690a6051d64a4dbebbe511238006e7e79919763");
     RegisterLight(153,1074479,"f9f7830a9cc4533be828e63a639b1a696fc7677188b483ed57c794bb28080566","1adaf56133236b8e5cc69e6f5ee5390013be64aeec3cb4c7a31229eba6665511");
@@ -2803,36 +3061,36 @@ void InitLights(){
     RegisterLight(158,1014896,"9702481773e802565bb2b2ae6db658a1db2047319221a05e77fd098bc1b6ba8b","39c2a1cdc96dd2d2fe98788052199c3e4cc74a7c874ab757c2f9396bb9463e42");
     RegisterLight(159,622288,"b797cb84ebaf2499bd37c2dbaeb5c5f388d9ee53f3c624a408d716447b62bfeb","33e77b6b6e88b99f6387bf871d079aada5cd5bd59ebb3111ce29c56d32e3d9f4");
     RegisterLight(160,750914,"3fcc75b016613fec8ce2b23061c0dc3ee5f9a847c7df0526afe8355bbee4f952","26d94dbf2fedc28ee2c708f27fabbd0996d29f793c7165caccdf424262cf91bf");
-    RegisterLight(161,807312,"519f8c77503402296bef976ccb765356cbdbce3c8d673bc2db69348ed5b502ba","9f6e3d380f800d61da255e5dfc2bad746af32ec32f7bc4baf02d69c3eb6212f4");
-    RegisterLight(162,1010016,"156f901c7644aa2de855a99531c146fdec896d8095c95d031b206c6cda6b716e","911e50f54eb3df08c4fb1397676d36dd5331e13e53e8efc2e8455c96926cd587");
+    // 161 awaits a matching editor bake.
+    // 162 awaits a matching editor bake.
     RegisterLight(163,0,"","");
-    RegisterLight(164,828554,"215c845da73fb1df60e46180baac8cc9b4892f971fdf2a25e0ac5b34250049d4","fc724fd555190b7375fe7bac2ab685b9cb7924c3f2f0911d7a469679cc435c55");
-    RegisterLight(165,878497,"09fc02dc45d9dab9d8385cc0266a952c5337a89bd126c77bc756552db71fb0ef","b30c96c1220df1e6d6316bf2057613e1e73a6b8198b0e219b1cbe65f6416b95d");
-    RegisterLight(166,949070,"464632bb56a62b73bf2e8ad8aef8e36884611d394d68a184c8639a2cb0fcc043","4f30997514dbe0c75818c0703239a9fcefd6195ff20da683123b022da073aad0");
-    RegisterLight(167,541255,"d55734514987c99dbd3cb2b0bfd91fa6b991d6eb57fa6dd7c0bb9ec00b995c04","134f0830490f58bc0c4c9b515808ea8f06462dfcc6dc07da98ff1fa9eacc367b");
-    RegisterLight(168,934900,"e52ecd9f291026d43c846a6e5c1cee370ef09513d8f36e0d15b6a13a97d607ab","ffc0a9596da6ab6565968d6222c42f1e43fe5cd694d864e47c792d6da9a104c4");
-    RegisterLight(169,848798,"4903ac89b294956fe2d955ce5a8d360c85492173532e972e7738af27d2c3d060","23ae6a07433ec06a75b93eb0e7872358c6ba81608dceda6f98a033eddc99e43b");
-    RegisterLight(170,913467,"49afc926bc0cce95cb3e38017365acd70f3fc09cbc59b637f836eb2fd371032f","4a9b0b0401ea5d2a06919d174bad292e8e9936ef4c663fabb808b418f95d09ea");
-    RegisterLight(171,915694,"a7ed541c1bb4e40a4abe1ec51a37fc75c52d19135a37fa215646c5d298a59009","51fbd4bb5d5ca7f9aea1deac4432e297616e9fbef74102bea7bedc9475448c0b");
-    RegisterLight(172,821044,"f259b6e6c5636bb3e37e0f108d939fffafad8ee7aa9336d1481e59dc59c3b4a7","436cab2ee68529fa53c7b547de6dda703f525e9cb0caf28a3c581563222c44e1");
-    RegisterLight(173,1029736,"c5d90967b66a23710a5c037b9050bc3a8271848ae7c83f42ba3194d7c4b0f2a4","cf7655909325fd3c350dd0dd78e2420f63ddebe933b9e1ab12b2959bdc06b041");
-    RegisterLight(174,851477,"80a47af9659be6dff86d2d402501a1bf9c51ff2fe37f00e6474cdc142eccba98","68f17cfecca00b2738f7570dd514a8b49be949c0dd667a5695e721bc5f700eef");
-    RegisterLight(175,604202,"86b1c79d4455cc1d23c31a7251e80573ac750afaf9914e377c3ad61d021c60d9","1351f51f63c86b419be0f457ae434543011dbf37de38ca1dd8c7e3a3fc9ceba5");
-    RegisterLight(176,1030653,"96f2171c011e0b4bd8044032316e3584600a1a79493c359d372447eb19c5d612","d60331d438bf23b48a3c44578fe82d88839aca29ea1b96b96f3b5643903bf208");
-    RegisterLight(177,1113687,"4abb259dc749cdc9f0f8dfdb278ce0b01f4e9e14ec2ca9becd2a74fbee919af9","8200cca374b580be1b290346407536a85474347c66e2de66946eed7ce8e44ba8");
-    RegisterLight(178,924923,"230f5e3fad2fb7001520ec5c292f4d1db7b2413a3efc79cd52b214351a8635f3","2efdfd084a63bf7f90e590c9a70a8a7e51d80279757ce293718f07488f1ac311");
-    RegisterLight(179,872301,"f22353290de6bf56f3793519be965e698ab4bacae2b392ea563e1ece2b312727","30abe09b80dd146006afbcba9ee84d8bb5f612897a66ac6fd8c0648b8c2ec563");
-    RegisterLight(180,993596,"ab40c3676237e6f20a1fe54e00a4afb537c9553ccaf55510c839ea37cf8980ff","6de1b2de56f0d2abd8dd0a30e3b6a490ef41531f82c1a1eee4391259cf5c3b50");
-    RegisterLight(181,907485,"9105872146de2bb927929a90473282d85266746fe6d197058c8b2a470b8d597f","7deb7b003afcd0c2b55d83ec5c182fd190da71480fba456d5d8e986b2e55e346");
-    RegisterLight(182,732688,"d7946775683bc1211441a7019f9a55afcc025b01ff3c829826532205e696e7a3","2101ffcc25b66b82cb5dda4cc02106a872b0a6cc1c0f69706b18ccec30793916");
-    RegisterLight(183,851396,"0f9c762b8df30702263d07d78a74afad8630539f40098b7b8c83f1584eff3073","8063716b97bd0b875bf6501273a6a4b61d88ea004203393e39c886518f2ed29a");
-    RegisterLight(184,883557,"de0f4dbf33857921e7438d4055a4f9b56ca7abca434d3ec3199fbf0d2671fc08","3e51f15ee283805783bbc702203ed221d45b02deddc3d6aebcc2e19164915895");
-    RegisterLight(185,750936,"7a6b496354c6eddc485ab809f537b1267434bf279bcfb0e865b499a6d41e1cc0","51171edaba2d666f9abf4a4b9d1b5d32734e73fbd7ba9afa7fbbe7d2166e79a6");
-    RegisterLight(186,761741,"420db92ade3ec72427bbc354740e6fb20445d3fe0f33846a0cfec5db3f475ddd","88a5c14deaed87616d9be1e7e8c4dbdeedeb4600f4e5c0276f67d4dcc75f3e4b");
-    RegisterLight(187,900048,"f192155a31643ee25c477393e803cc3510ef3d84fe0c534ad298a7e96005976a","8319a0e0b349e36acb76d89c9f8221189c10b7a365566591d087cc50acd7a521");
-    RegisterLight(188,928685,"ee47f90e2fd26e86e7437a101906cb7e0f344f2d20adb157f5aef6d2184a6b96","30bfbc64c53e53581be54ed85a86f2f18f3656180f3fe8bc0747145c4356542b");
-    RegisterLight(189,966801,"36c76ca0ce204644331ea70ac3ea3fd38c2f0865193851c0e7f62cc989b6f79c","021b539d4bca664888e7ffb94a370b07884c0697815c8bb2a9a044384c6e7bf3");
-    RegisterLight(190,849913,"7f7bdf37fdb385da10272ca7a78e5eddb11e524b524b3a8e6e23a085e8d8d95a","a5980a651c0cbddbe72d9b78ae82bcdb218dc0431890306a35474270acfbbbf9");
+    // 164 awaits a matching editor bake.
+    // 165 awaits a matching editor bake.
+    // 166 awaits a matching editor bake.
+    // 167 awaits a matching editor bake.
+    // 168 awaits a matching editor bake.
+    // 169 awaits a matching editor bake.
+    // 170 awaits a matching editor bake.
+    // 171 awaits a matching editor bake.
+    // 172 awaits a matching editor bake.
+    // 173 awaits a matching editor bake.
+    // 174 awaits a matching editor bake.
+    // 175 awaits a matching editor bake.
+    // 176 awaits a matching editor bake.
+    // 177 awaits a matching editor bake.
+    // 178 awaits a matching editor bake.
+    RegisterLight(179,895371,"ee2ef052875d042d0e4ff005c3c4ea7b83d69998d8e1953cba9f834bd162e4c5","7e24e0a104af88b7791eb26946b141759063bcc72f3011b71d0f3516de1264f4");
+    // 180 awaits a matching editor bake.
+    // 181 awaits a matching editor bake.
+    // 182 awaits a matching editor bake.
+    // 183 awaits a matching editor bake.
+    // 184 awaits a matching editor bake.
+    // 185 awaits a matching editor bake.
+    // 186 awaits a matching editor bake.
+    // 187 awaits a matching editor bake.
+    // 188 awaits a matching editor bake.
+    // 189 awaits a matching editor bake.
+    // 190 awaits a matching editor bake.
     RegisterLight(191,948763,"b7d92cd67bdfcca8e4223f9beb5fd04808019484e4d7c4e03161b9f1db8833d6","51b3516bd6f5f047d409907f363c7129443dd67cb0f745c66786ce23af825939");
     RegisterLight(192,716187,"4d391088588bc30ae6eb5dea46510ec8d6aea66cacd4ca89696866eaa7f8479f","19b07306525dc9670a11981140bb72fe62b5860e149a76883f9f990719bac749");
     RegisterLight(193,742225,"acb89d77f51cc833e1078cbd3aa889b172eab9c8cbb0b4544f8f7d4b32edef9d","ac95a13d23a7a60af4f0aa0103c337a1cd21f7b770891db421d97d582352db91");
@@ -2856,13 +3114,13 @@ string LightBase(){
 void FetchLight(CGameManiaPlanet@ app,uint n,string baseUrl){
     string dest=ShadePath(ShadeName(n));
     if(IO::FileExists(dest) || IO::FileExists(ShadeStamp(n)))throw("Existing unverified output");
-    string source=ShadeOriginal(app,n);
+    string source=LightingSource(app,n);
     uint size=lightBytes[n];
     if(size<73 || size>16000000 || lightPin[n].Length!=64 || mapPin[n].Length!=64)throw("No pinned lighting");
     Net::HttpRequest@ req=Net::HttpRequest();
     req.Method=Net::HttpMethod::Get;
     req.Redirect=baseUrl=="https://github.com/ydooWoody/TurboDeloaded/releases/download/lighting-v1/";
-    req.Url=baseUrl+(RoadTrack(n)?"fw620-":"")+Digits(n)+".bin";
+    req.Url=baseUrl+(ForestTrack(n)?"valley623-":PartTrack(n)?"blocks621-":RoadTrack(n)?"fw620-":"")+Digits(n)+".bin";
     req.Start();
     uint start=Time::Now;
     while(!req.Finished()){
@@ -2909,7 +3167,7 @@ void FetchLights(){
     print(shadeStatus);shading=false;boardDirty=true;
 }
 void DownloadMenu(){
-    if(lightBytes[1]==0)return;
+    if(lightBytes[1]==0 && lightBytes[5]==0)return;
     if(selected==163)UI::Text("163 uses original lighting");
     if(LightBase()==""){UI::Text("Set an HTTPS lighting directory to download");return;}
     bool single=lightBytes[selected]!=0 && UI::MenuItem("Download lighting for "+Digits(selected));
@@ -2993,10 +3251,10 @@ void DriveArcade(){
     uint now=Time::Now;
     float elapsed=float(now-arcTick)*.001f;arcTick=now;
     if(!arcadeLive || UI::IsOverlayShown() || elapsed>.25f)return;
-    float wheel=0;
+    float wheel=padMode?padSteer:0.0f;
     if(UI::IsKeyDown(UI::Key::LeftArrow) || UI::IsKeyDown(UI::Key::A))wheel-=1;
     if(UI::IsKeyDown(UI::Key::RightArrow) || UI::IsKeyDown(UI::Key::D))wheel+=1;
-    bool braking=UI::IsKeyDown(UI::Key::Space);
+    bool braking=UI::IsKeyDown(UI::Key::Space) || (padMode && padBrake);
     while(elapsed>0 && arcadeLive){
         float dt=Math::Min(.008f,elapsed);elapsed-=dt;
         arcTime+=dt;arcHit=Math::Max(0.0f,arcHit-dt);arcBoost=Math::Max(0.0f,arcBoost-dt);
@@ -3091,7 +3349,7 @@ void DrawArcade(int hot){
         d.AddText(Point(404,419),neon,"A / D  OR  ARROWS   STEER      SPACE   BRAKE      MISS   +1 SECOND",bold,18*sc);
         d.AddText(Point(404,460),white,"Five clean gates trigger boost.     Local best   "+ClockText(arcadeBest),bold,19*sc);
         d.AddRectFilled(Box(404,514,792,65),hot==82?white:neon);
-        d.AddText(Point(710,527),ink,arcResult==0?"START  201":"RUN AGAIN",condensed,30*sc);
+        d.AddText(Point(800,527)-vec2(UI::MeasureString(arcResult==0?"START  201":"RUN AGAIN",condensed,30*sc).x*.5f,0),ink,arcResult==0?"START  201":"RUN AGAIN",condensed,30*sc);
     }
 }
 #endif
@@ -3376,6 +3634,7 @@ string RoadCounts(const string &in uid){
 string roadCopyUid="";
 bool needRoadUpdate=false;
 bool RoadFilesReady(const string &in uid){
+    if(!HasPartFiles(uid))return false;
     string c=RoadCounts(uid);
     if(c=="")return true;
     if(entries.Length<1287)return false;
@@ -3586,6 +3845,802 @@ void TickRoads(CGameManiaPlanet@ app){
     }
     roadActive=true;
     print("Stadium freewheel verified "+hits+" placements on "+roadUid);
+}
+#endif
+
+#if MP4
+// Keep measured Turbo variants attached only to the current original campaign map.
+class TDPart {
+    string id,source,mesh;
+    CMwNod@ cliffBefore;
+    CGameCtnBlockInfoMobil@ cliffModel;
+    uint index,tag;
+    uint airOld,airNew,groundOld,groundNew;
+    uint air,ground,airFound,groundFound;
+    uint grass,grassFound;
+    CMwNod@ grassOriginal;
+    CMwNod@ grassTurbo;
+    CGameCtnBlockInfoVariantGround@ grassSlot;
+    CGameCtnBlockInfo@ host;
+    CGameCtnBlockInfo@ donor;
+    CGameCtnBlockInfoVariantAir@ origAir;
+    CGameCtnBlockInfoVariantGround@ origGround;
+}
+array<TDPart@> tdParts;
+string partsUid="",partsEnv="";
+bool partsActive=false,partsEntered=false;
+uint partsAt=0;
+void TDWant(const string &in name,const string &in file,uint n,uint tag,
+    uint airOld,uint airNew,uint groundOld,uint groundNew,const string &in mesh,uint air,uint ground,uint grass) {
+    TDPart@ item=TDPart();
+    item.id=name;item.source=file;item.index=n;item.tag=tag;
+    item.airOld=airOld;item.airNew=airNew;item.groundOld=groundOld;item.groundNew=groundNew;
+    item.mesh=mesh;item.air=air;item.ground=ground;item.grass=grass;
+    tdParts.InsertLast(item);
+}
+void TDUnit0(uint air,uint ground,uint grass){TDWant("RoadRaceFinish","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceFinish.EDClassic.Gbx",1350,1,1,1,1,1,"",air,ground,grass);}
+void TDUnit1(uint air,uint ground,uint grass){TDWant("RoadRaceTurboMirror","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceTurboMirror.EDClassic.Gbx",1353,3,1,1,1,1,"",air,ground,grass);}
+void TDUnit2(uint air,uint ground,uint grass){TDWant("ArenaTurbo1","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaTurbo1.EDClassic.Gbx",1355,3,2,2,2,2,"",air,ground,grass);}
+void TDUnit3(uint air,uint ground,uint grass){TDWant("ArenaTurbo1SlopeUp","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaTurbo1SlopeUp.EDClassic.Gbx",1358,3,3,4,0,0,"",air,ground,grass);}
+void TDUnit4(uint air,uint ground,uint grass){TDWant("ArenaTurbo1SlopeDown","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaTurbo1SlopeDown.EDClassic.Gbx",1361,3,3,4,0,0,"",air,ground,grass);}
+void TDUnit5(uint air,uint ground,uint grass){TDWant("ArenaTurbo2","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaTurbo2.EDClassic.Gbx",1363,3,2,2,2,2,"",air,ground,grass);}
+void TDUnit6(uint air,uint ground,uint grass){TDWant("RoadMainTurbo","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadMainTurbo.EDClassic.Gbx",1366,3,1,1,1,1,"",air,ground,grass);}
+void TDUnit7(uint air,uint ground,uint grass){TDWant("RoadForestLargeTurbo","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadForestLargeTurbo.EDClassic.Gbx",1369,3,0,0,3,2,"",air,ground,grass);}
+void TDUnit8(uint air,uint ground,uint grass){TDWant("FreeWayTurbo","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/FreeWayTurbo.EDClassic.Gbx",1371,3,0,0,1,2,"",air,ground,grass);}
+void TDUnit9(uint air,uint ground,uint grass){TDWant("RoadThemeParkTurbo","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkTurbo.EDClassic.Gbx",1373,3,1,2,0,0,"",air,ground,grass);}
+void TDUnit10(uint air,uint ground,uint grass){TDWant("RoadMainFinish","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadMainFinish.EDClassic.Gbx",1378,1,1,1,1,1,"",air,ground,grass);}
+void TDUnit11(uint air,uint ground,uint grass){TDWant("FreeWayFW","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/FreeWayFW.EDClassic.Gbx",1380,3,0,0,2,2,"",air,ground,grass);}
+void TDUnit12(uint air,uint ground,uint grass){TDWant("RoadMainTurbo","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadMainTurbo.EDClassic.Gbx",1383,3,2,2,2,2,"",air,ground,grass);}
+void TDUnit13(uint air,uint ground,uint grass){TDWant("Road4WayFinish","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road4WayFinish.EDClassic.Gbx",1387,1,2,2,2,2,"",air,ground,grass);}
+void TDUnit14(uint air,uint ground,uint grass){TDWant("Road4WayTurbo","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road4WayTurbo.EDClassic.Gbx",1390,3,2,2,2,2,"",air,ground,grass);}
+void TDUnit15(uint air,uint ground,uint grass){TDWant("Road2WayTurbo","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road2WayTurbo.EDClassic.Gbx",1393,3,1,2,1,2,"",air,ground,grass);}
+void TDUnit16(uint air,uint ground,uint grass){TDWant("FreeWayFinish","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/FreeWayFinish.EDClassic.Gbx",1396,1,0,0,3,3,"",air,ground,grass);}
+void TDUnit17(uint air,uint ground,uint grass){TDWant("RoadThemeParkFlip-Turbo","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkFlip-Turbo.EDClassic.Gbx",1397,3,1,2,0,0,"",air,ground,grass);}
+void TDUnit18(uint air,uint ground,uint grass){TDWant("ArenaTunnelCheckpoint","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaTunnelCheckpoint.EDClassic.Gbx",1401,2,1,1,1,1,"",air,ground,grass);}
+void TDUnit19(uint air,uint ground,uint grass){TDWant("ArenaFinish","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaFinish.EDClassic.Gbx",1405,1,2,2,2,2,"",air,ground,grass);}
+void TDUnit20(uint air,uint ground,uint grass){TDWant("RoadRaceTurbo","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceTurbo.EDClassic.Gbx",1408,3,1,1,1,1,"",air,ground,grass);}
+void TDUnit21(uint air,uint ground,uint grass){TDWant("RoadForestLargeFW","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadForestLargeFW.EDClassic.Gbx",1411,3,0,0,2,5,"",air,ground,grass);}
+void TDUnit22(uint air,uint ground,uint grass){TDWant("ArenaCheckpointBase","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaCheckpointBase.EDClassic.Gbx",1414,2,2,2,2,2,"",air,ground,grass);}
+void TDUnit23(uint air,uint ground,uint grass){TDWant("RoadTunnelTurbo","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadTunnelTurbo.EDClassic.Gbx",1416,3,2,2,0,0,"",air,ground,grass);}
+void TDUnit24(uint air,uint ground,uint grass){TDWant("ArenaStart","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaStart.EDClassic.Gbx",1419,0,2,2,0,0,"",air,ground,grass);}
+void TDUnit25(uint air,uint ground,uint grass){TDWant("RoadMainStart","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadMainStart.EDClassic.Gbx",1422,0,1,1,1,1,"",air,ground,grass);}
+void TDUnit26(uint air,uint ground,uint grass){TDWant("HighWaySlope2TurboUp","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/HighWaySlope2TurboUp.EDClassic.Gbx",1424,3,3,3,0,0,"",air,ground,grass);}
+void TDUnit27(uint air,uint ground,uint grass){TDWant("RoadTunnelCheckpoint","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadTunnelCheckpoint.EDClassic.Gbx",1427,2,2,2,0,0,"",air,ground,grass);}
+void TDUnit28(uint air,uint ground,uint grass){TDWant("FreeWayStart","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/FreeWayStart.EDClassic.Gbx",1430,0,0,0,3,3,"",air,ground,grass);}
+void TDUnit29(uint air,uint ground,uint grass){TDWant("HighWaySlope2TurboDown","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/HighWaySlope2TurboDown.EDClassic.Gbx",1432,3,3,3,0,0,"",air,ground,grass);}
+void TDUnit30(uint air,uint ground,uint grass){TDWant("FreeWayTurbo2","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/FreeWayTurbo2.EDClassic.Gbx",1434,3,0,0,1,2,"",air,ground,grass);}
+void TDUnit31(uint air,uint ground,uint grass){TDWant("RoadRaceTurbo2Mirror","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceTurbo2Mirror.EDClassic.Gbx",1437,3,1,1,1,1,"",air,ground,grass);}
+void TDUnit32(uint air,uint ground,uint grass){TDWant("RoadThemeParkTurbo2","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkTurbo2.EDClassic.Gbx",1439,3,1,2,0,0,"",air,ground,grass);}
+void TDUnit33(uint air,uint ground,uint grass){TDWant("RoadMainFW","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadMainFW.EDClassic.Gbx",1442,3,2,2,3,2,"",air,ground,grass);}
+void TDUnit34(uint air,uint ground,uint grass){TDWant("RoadRaceCheckpointMirror","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceCheckpointMirror.EDClassic.Gbx",1447,2,1,1,1,1,"",air,ground,grass);}
+void TDUnit35(uint air,uint ground,uint grass){TDWant("RoadThemeParkFinish","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkFinish.EDClassic.Gbx",1450,1,2,2,0,0,"",air,ground,grass);}
+void TDUnit36(uint air,uint ground,uint grass){TDWant("RoadMainFinish","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadMainFinish.EDClassic.Gbx",1454,1,2,2,0,0,"",air,ground,grass);}
+void TDUnit37(uint air,uint ground,uint grass){TDWant("RoadThemeParkCheckpoint","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkCheckpoint.EDClassic.Gbx",1457,2,2,2,0,0,"",air,ground,grass);}
+void TDUnit38(uint air,uint ground,uint grass){TDWant("Road2WayStart","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road2WayStart.EDClassic.Gbx",1460,0,2,2,0,0,"",air,ground,grass);}
+void TDUnit39(uint air,uint ground,uint grass){TDWant("RoadCaveCheckpoint","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadCaveCheckpoint.EDClassic.Gbx",1463,2,4,4,0,0,"",air,ground,grass);}
+void TDUnit40(uint air,uint ground,uint grass){TDWant("RoadMainStart","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadMainStart.EDClassic.Gbx",1466,0,3,3,3,3,"",air,ground,grass);}
+void TDUnit41(uint air,uint ground,uint grass){TDWant("Road2WayCheckpoint","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road2WayCheckpoint.EDClassic.Gbx",1471,2,2,2,1,1,"",air,ground,grass);}
+void TDUnit42(uint air,uint ground,uint grass){TDWant("Road2WayFinish","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road2WayFinish.EDClassic.Gbx",1476,1,2,2,2,2,"",air,ground,grass);}
+void TDUnit43(uint air,uint ground,uint grass){TDWant("Road4WayStart","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road4WayStart.EDClassic.Gbx",1479,0,2,2,0,0,"",air,ground,grass);}
+void TDUnit44(uint air,uint ground,uint grass){TDWant("OffRoadCheckpoint","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/OffRoadCheckpoint.EDClassic.Gbx",1482,2,0,0,1,1,"",air,ground,grass);}
+void TDUnit45(uint air,uint ground,uint grass){TDWant("RoadRaceTurbo2","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceTurbo2.EDClassic.Gbx",1485,3,1,1,1,1,"",air,ground,grass);}
+void TDUnit46(uint air,uint ground,uint grass){TDWant("RoadCaveDoubleCheckpointRight","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadCaveDoubleCheckpointRight.EDClassic.Gbx",1488,2,4,4,0,0,"",air,ground,grass);}
+void TDUnit47(uint air,uint ground,uint grass){TDWant("RoadMainTurbo2","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadMainTurbo2.EDClassic.Gbx",1491,3,2,2,0,0,"",air,ground,grass);}
+void TDUnit48(uint air,uint ground,uint grass){TDWant("ArenaTunnelStraightOpen2SidesCheckpoint","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaTunnelStraightOpen2SidesCheckpoint.EDClassic.Gbx",1496,2,1,1,1,1,"",air,ground,grass);}
+void TDUnit49(uint air,uint ground,uint grass){TDWant("RoadRaceCheckpoint","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceCheckpoint.EDClassic.Gbx",1501,2,1,1,1,1,"",air,ground,grass);}
+void TDUnit50(uint air,uint ground,uint grass){TDWant("RoadThemeParkMultilap","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkMultilap.EDClassic.Gbx",1504,4,2,2,0,0,"",air,ground,grass);}
+void TDUnit51(uint air,uint ground,uint grass){TDWant("RoadThemeParkStart","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkStart.EDClassic.Gbx",1506,0,2,2,0,0,"",air,ground,grass);}
+void TDUnit52(uint air,uint ground,uint grass){TDWant("TunnelRoad4WayTurbo","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/TunnelRoad4WayTurbo.EDClassic.Gbx",1508,3,2,2,0,0,"",air,ground,grass);}
+void TDUnit53(uint air,uint ground,uint grass){TDWant("Road2WayTurboUp","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road2WayTurboUp.EDClassic.Gbx",1510,3,2,3,0,0,"",air,ground,grass);}
+void TDUnit54(uint air,uint ground,uint grass){TDWant("TunnelRoad4wayCheckpoint","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/TunnelRoad4wayCheckpoint.EDClassic.Gbx",1513,2,2,2,0,0,"",air,ground,grass);}
+void TDUnit55(uint air,uint ground,uint grass){TDWant("RoadMainCheckpoint","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadMainCheckpoint.EDClassic.Gbx",1518,2,1,1,1,1,"",air,ground,grass);}
+void TDUnit56(uint air,uint ground,uint grass){TDWant("RoadTunnelTurbo2","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadTunnelTurbo2.EDClassic.Gbx",1520,3,2,2,0,0,"",air,ground,grass);}
+void TDUnit57(uint air,uint ground,uint grass){TDWant("RoadTunnelTurboUp","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadTunnelTurboUp.EDClassic.Gbx",1522,3,4,4,0,0,"",air,ground,grass);}
+void TDUnit58(uint air,uint ground,uint grass){TDWant("Road2WayFW","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road2WayFW.EDClassic.Gbx",1525,3,2,2,1,2,"",air,ground,grass);}
+void TDUnit59(uint air,uint ground,uint grass){TDWant("Road4WayTurboDown","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road4WayTurboDown.EDClassic.Gbx",1527,3,3,3,0,0,"",air,ground,grass);}
+void TDUnit60(uint air,uint ground,uint grass){TDWant("ArenaCheckpointSlopeStraightRightAir","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaCheckpointSlopeStraightRightAir.EDClassic.Gbx",1531,2,3,3,0,0,"",air,ground,grass);}
+void TDUnit61(uint air,uint ground,uint grass){TDWant("RoadTunnelCheckpointDown","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadTunnelCheckpointDown.EDClassic.Gbx",1534,2,4,4,0,0,"",air,ground,grass);}
+void TDUnit62(uint air,uint ground,uint grass){TDWant("RoadCaveDoubleCheckpointCenter","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadCaveDoubleCheckpointCenter.EDClassic.Gbx",1537,2,4,4,0,0,"",air,ground,grass);}
+void TDUnit63(uint air,uint ground,uint grass){TDWant("RoadRaceFW","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceFW.EDClassic.Gbx",1540,3,1,1,0,0,"",air,ground,grass);}
+void TDUnit64(uint air,uint ground,uint grass){TDWant("HighWaySlope2Turbo2Down","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/HighWaySlope2Turbo2Down.EDClassic.Gbx",1542,3,3,3,0,0,"",air,ground,grass);}
+void TDUnit65(uint air,uint ground,uint grass){TDWant("Road4WayCheckpoint","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road4WayCheckpoint.EDClassic.Gbx",1546,2,2,2,2,2,"",air,ground,grass);}
+void TDUnit66(uint air,uint ground,uint grass){TDWant("HighWaySlope2-FW","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/HighWaySlope2-FW.EDClassic.Gbx",1548,3,3,3,0,0,"",air,ground,grass);}
+void TDUnit67(uint air,uint ground,uint grass){TDWant("RoadDirtCheckpoint","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadDirtCheckpoint.EDClassic.Gbx",1551,2,0,0,4,4,"",air,ground,grass);}
+void TDUnit68(uint air,uint ground,uint grass){TDWant("Road2WayTurboDown","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road2WayTurboDown.EDClassic.Gbx",1553,3,2,3,0,0,"",air,ground,grass);}
+void TDUnit69(uint air,uint ground,uint grass){TDWant("ArenaFreeWheeling","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaFreeWheeling.EDClassic.Gbx",1555,3,2,2,0,0,"",air,ground,grass);}
+void TDUnit70(uint air,uint ground,uint grass){TDWant("RoadCaveDoubleCheckpoint","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadCaveDoubleCheckpoint.EDClassic.Gbx",1558,2,4,4,0,0,"",air,ground,grass);}
+void TDUnit71(uint air,uint ground,uint grass){TDWant("RoadCaveDoubleCheckpointLeft","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadCaveDoubleCheckpointLeft.EDClassic.Gbx",1561,2,4,4,0,0,"",air,ground,grass);}
+void TDUnit72(uint air,uint ground,uint grass){TDWant("RoadCaveFinish","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadCaveFinish.EDClassic.Gbx",1564,1,4,4,0,0,"",air,ground,grass);}
+void TDUnit73(uint air,uint ground,uint grass){TDWant("RoadRaceFinishMirror","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceFinishMirror.EDClassic.Gbx",1569,1,1,1,0,0,"",air,ground,grass);}
+void TDUnit74(uint air,uint ground,uint grass){TDWant("RoadRaceStart","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceStart.EDClassic.Gbx",1572,0,1,1,0,0,"",air,ground,grass);}
+void TDUnit75(uint air,uint ground,uint grass){TDWant("RoadRaceStartMirror","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceStartMirror.EDClassic.Gbx",1575,0,1,1,1,1,"",air,ground,grass);}
+void TDUnit76(uint air,uint ground,uint grass){TDWant("ArenaCheckpoint","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaCheckpoint.EDClassic.Gbx",1578,2,2,3,0,0,"",air,ground,grass);}
+void TDUnit77(uint air,uint ground,uint grass){TDWant("FreeWayMultilap","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/FreeWayMultilap.EDClassic.Gbx",1580,4,0,0,3,3,"",air,ground,grass);}
+void TDUnit78(uint air,uint ground,uint grass){TDWant("RoadThemeParkFlipFinish","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkFlipFinish.EDClassic.Gbx",1581,1,2,2,0,0,"",air,ground,grass);}
+void TDUnit79(uint air,uint ground,uint grass){TDWant("RoadTunnelTurboDown","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadTunnelTurboDown.EDClassic.Gbx",1583,3,4,4,0,0,"",air,ground,grass);}
+void TDUnit80(uint air,uint ground,uint grass){TDWant("RoadForestLargeCheckpoint","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadForestLargeCheckpoint.EDClassic.Gbx",1587,2,0,0,5,5,"",air,ground,grass);}
+void TDUnit81(uint air,uint ground,uint grass){TDWant("RoadThemeParkWall-CheckpointUp","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkWall-CheckpointUp.EDClassic.Gbx",1590,2,4,4,0,0,"",air,ground,grass);}
+void TDUnit82(uint air,uint ground,uint grass){TDWant("RoadRaceFWMirror","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadRaceFWMirror.EDClassic.Gbx",1593,3,1,1,0,0,"",air,ground,grass);}
+void TDUnit83(uint air,uint ground,uint grass){TDWant("FreeWayCheckpoint","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/FreeWayCheckpoint.EDClassic.Gbx",1596,2,0,0,3,3,"",air,ground,grass);}
+void TDUnit84(uint air,uint ground,uint grass){TDWant("RoadThemeParkFlip-Turbo2","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkFlip-Turbo2.EDClassic.Gbx",1597,3,1,2,0,0,"",air,ground,grass);}
+void TDUnit85(uint air,uint ground,uint grass){TDWant("ArenaCheckpointSlopeStraightLeftAir","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaCheckpointSlopeStraightLeftAir.EDClassic.Gbx",1601,2,3,3,0,0,"",air,ground,grass);}
+void TDUnit86(uint air,uint ground,uint grass){TDWant("ArenaTurbo2SlopeDown","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaTurbo2SlopeDown.EDClassic.Gbx",1604,3,3,4,0,0,"",air,ground,grass);}
+void TDUnit87(uint air,uint ground,uint grass){TDWant("ArenaTurbo2SlopeUp","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaTurbo2SlopeUp.EDClassic.Gbx",1607,3,3,4,0,0,"",air,ground,grass);}
+void TDUnit88(uint air,uint ground,uint grass){TDWant("RoadHill2CheckpointLeft","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadHill2CheckpointLeft.EDClassic.Gbx",1610,2,0,0,2,2,"",air,ground,grass);}
+void TDUnit89(uint air,uint ground,uint grass){TDWant("ArenaCheckpointDown","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaCheckpointDown.EDClassic.Gbx",1613,2,3,4,0,0,"",air,ground,grass);}
+void TDUnit90(uint air,uint ground,uint grass){TDWant("ArenaLoopCheckpointV","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaLoopCheckpointV.EDClassic.Gbx",1616,2,4,4,0,0,"",air,ground,grass);}
+void TDUnit91(uint air,uint ground,uint grass){TDWant("HighWaySlope2CheckpointDown","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/HighWaySlope2CheckpointDown.EDClassic.Gbx",1619,2,3,3,0,0,"",air,ground,grass);}
+void TDUnit92(uint air,uint ground,uint grass){TDWant("HighWaySlope2Turbo2Up","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/HighWaySlope2Turbo2Up.EDClassic.Gbx",1621,3,3,3,0,0,"",air,ground,grass);}
+void TDUnit93(uint air,uint ground,uint grass){TDWant("HighWaySlope2TurboLeft","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/HighWaySlope2TurboLeft.EDClassic.Gbx",1623,3,3,3,0,0,"",air,ground,grass);}
+void TDUnit94(uint air,uint ground,uint grass){TDWant("LandCheckpoint","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/LandCheckpoint.EDClassic.Gbx",1625,2,0,0,3,3,"",air,ground,grass);}
+void TDUnit95(uint air,uint ground,uint grass){TDWant("LandHillCheckpointRight","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/LandHillCheckpointRight.EDClassic.Gbx",1628,2,0,0,4,3,"",air,ground,grass);}
+void TDUnit96(uint air,uint ground,uint grass){TDWant("RoadMainCheckpoint","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadMainCheckpoint.EDClassic.Gbx",1632,2,2,2,0,0,"",air,ground,grass);}
+void TDUnit97(uint air,uint ground,uint grass){TDWant("RoadThemeParkFlip-Checkpoint","GameData/Lagoon/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkFlip-Checkpoint.EDClassic.Gbx",1633,2,2,2,0,0,"",air,ground,grass);}
+void TDUnit98(uint air,uint ground,uint grass){TDWant("ArenaCheckpointParkRoofBaseAir","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaCheckpointParkRoofBaseAir.EDClassic.Gbx",1637,2,0,0,2,2,"",air,ground,grass);}
+void TDUnit99(uint air,uint ground,uint grass){TDWant("Road4WaySlopeFW","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road4WaySlopeFW.EDClassic.Gbx",1639,3,3,3,0,0,"",air,ground,grass);}
+void TDUnit100(uint air,uint ground,uint grass){TDWant("Road4WayTurboUp","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/Road4WayTurboUp.EDClassic.Gbx",1641,3,3,3,0,0,"",air,ground,grass);}
+void TDUnit101(uint air,uint ground,uint grass){TDWant("TunnelHighwayTurbo","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/TunnelHighwayTurbo.EDClassic.Gbx",1643,3,2,2,0,0,"",air,ground,grass);}
+void TDUnit102(uint air,uint ground,uint grass){TDWant("TunnelRoad4WayFW","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/TunnelRoad4WayFW.EDClassic.Gbx",1645,3,2,2,0,0,"",air,ground,grass);}
+void TDUnit103(uint air,uint ground,uint grass){TDWant("TunnelRoad4WayTurboDown","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/TunnelRoad4WayTurboDown.EDClassic.Gbx",1647,3,3,3,0,0,"",air,ground,grass);}
+void TDUnit104(uint air,uint ground,uint grass){TDWant("TunnelRoad4WayTurboUp","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/TunnelRoad4WayTurboUp.EDClassic.Gbx",1649,3,3,3,0,0,"",air,ground,grass);}
+void TDUnit105(uint air,uint ground,uint grass){TDWant("Cliff12RoadHighTurbo","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadHighTurbo.EDClassic.Gbx",1651,3,0,0,13,13,"Canyon/Media/TD621/cf5aa1424ba08f.Solid.Gbx",air,ground,grass);}
+void TDUnit106(uint air,uint ground,uint grass){TDWant("Cliff12RoadMedTurboLeft","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadMedTurboLeft.EDClassic.Gbx",1653,3,0,0,13,13,"Canyon/Media/TD621/6e0eb4b2ae8180.Solid.Gbx",air,ground,grass);}
+void TDUnit107(uint air,uint ground,uint grass){TDWant("Cliff12RoadMedTurbo","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadMedTurbo.EDClassic.Gbx",1655,3,0,0,13,13,"Canyon/Media/TD621/7d8d9b4236f3ca.Solid.Gbx",air,ground,grass);}
+void TDUnit108(uint air,uint ground,uint grass){TDWant("Cliff12RoadHighTurboLeft2","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadHighTurboLeft2.EDClassic.Gbx",1657,3,0,0,13,13,"Canyon/Media/TD621/ddfaf059a43f0b.Solid.Gbx",air,ground,grass);}
+void TDUnit109(uint air,uint ground,uint grass){TDWant("Cliff12RoadHighTurboLeft","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadHighTurboLeft.EDClassic.Gbx",1659,3,0,0,13,13,"Canyon/Media/TD621/4f8bf34c7a4716.Solid.Gbx",air,ground,grass);}
+void TDUnit110(uint air,uint ground,uint grass){TDWant("Cliff12RoadHighTurbo2","GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClassic/Cliff12RoadHighTurbo2.EDClassic.Gbx",1661,3,0,0,13,13,"Canyon/Media/TD621/028499e5c112fc.Solid.Gbx",air,ground,grass);}
+void TDUnit111(uint air,uint ground,uint grass){TDWant("ArenaCheckpointParkRoofSlopeStraightDownAir","GameData/Valley/GameCtnBlockInfo/GameCtnBlockInfoClassic/ArenaCheckpointParkRoofSlopeStraightDown.EDClassic.Gbx",1664,2,4,4,0,0,"",air,ground,grass);}
+void TDPlan(const string &in uid){
+    if(uid=="rdClvxHy8JgOjrNrEbK4X5Jj7V"){partsEnv="Canyon";TDUnit73(1,0,0);TDUnit20(0,2,0);TDUnit1(0,1,0);return;}
+    if(uid=="4pQoOddIpzHQdtVNLcK3tvNvbo7"){partsEnv="Canyon";TDUnit0(1,0,0);TDUnit75(0,1,0);TDUnit1(2,2,0);return;}
+    if(uid=="GxU3iOGT7Smt_Zs77TZoL8rCCa8"){partsEnv="Canyon";TDUnit60(1,0,0);TDUnit19(2,0,0);TDUnit2(1,2,0);TDUnit4(2,0,0);TDUnit3(2,0,0);TDUnit5(2,0,0);TDUnit25(0,1,0);TDUnit6(1,0,0);return;}
+    if(uid=="8sHSwzzzjNRUCH5w8T94sUfPZre"){partsEnv="Canyon";TDUnit25(1,0,0);TDUnit49(0,1,0);TDUnit34(0,1,0);TDUnit0(0,1,0);TDUnit1(1,1,0);return;}
+    if(uid=="_yG041avqwhMvYr7BptqG_o4ZE6"){partsEnv="Canyon";TDUnit44(0,1,0);TDUnit6(1,0,0);TDUnit34(1,0,0);TDUnit0(0,1,0);TDUnit20(0,1,0);return;}
+    if(uid=="rlHkbV9pSPBccx1z1HVk5DwrMri"){partsEnv="Canyon";TDUnit22(1,0,0);TDUnit24(1,0,0);TDUnit2(3,0,0);TDUnit0(1,0,0);TDUnit1(1,0,0);return;}
+    if(uid=="8M0gG9tU4iabde3J3prTbyM4wn7"){partsEnv="Canyon";TDUnit2(2,0,0);TDUnit4(1,0,0);TDUnit0(1,0,0);return;}
+    if(uid=="UPo3szSC7VUHvBQMPcaLA8P0nMl"){partsEnv="Canyon";TDUnit24(1,0,0);TDUnit18(2,1,0);TDUnit48(0,1,0);TDUnit10(1,0,0);return;}
+    if(uid=="eCcrPpKsfMIwzKk0MQc7BBUBot4"){partsEnv="Valley";TDUnit41(1,0,0);TDUnit13(1,0,0);TDUnit14(3,1,0);return;}
+    if(uid=="UZ548IRpA1wX5Tf6Age9mnxg1Gm"){partsEnv="Valley";TDUnit42(0,1,0);TDUnit15(0,1,0);TDUnit52(1,0,0);return;}
+    if(uid=="SJfPiBMcAZh3BQyZ39SrjzEjz61"){partsEnv="Valley";TDUnit41(0,1,0);TDUnit38(1,0,0);TDUnit15(0,1,0);TDUnit7(0,0,1);return;}
+    if(uid=="1vVNEWkhaxf6Pbd4IkgWTYimIc0"){partsEnv="Valley";TDUnit42(0,1,0);return;}
+    if(uid=="f22AD7faeO4y9m_uoORV0AwKzag"){partsEnv="Valley";TDUnit13(0,1,0);TDUnit14(1,1,0);TDUnit100(1,0,0);TDUnit101(1,0,0);TDUnit54(3,0,0);return;}
+    if(uid=="Qw7um9iQoXs1gcd6p6yyzdELwCm"){partsEnv="Valley";TDUnit7(0,1,0);return;}
+    if(uid=="6uDWp2IKnHQFAyNDlqZR5N_dlQm"){partsEnv="Valley";TDUnit38(1,0,0);TDUnit14(0,2,0);TDUnit59(2,0,0);return;}
+    if(uid=="5ocjGecH6ndTR19tsz_SoH29gXf"){partsEnv="Valley";TDUnit13(1,0,0);TDUnit43(1,0,0);return;}
+    if(uid=="bjEvsdH1evcZyToEhqc2KVg0eoa"){partsEnv="Lagoon";TDUnit29(1,0,0);TDUnit40(0,1,0);TDUnit37(1,0,0);TDUnit35(1,0,0);TDUnit9(4,0,0);return;}
+    if(uid=="4kJi4x9PTLAdiqM4fCfXPPB8sGg"){partsEnv="Lagoon";TDUnit16(0,1,0);TDUnit8(0,3,0);TDUnit12(1,0,0);TDUnit9(1,0,0);TDUnit27(1,0,0);return;}
+    if(uid=="k_ldRH_nhe3CoUnV1ZhJLFdZk0i"){partsEnv="Lagoon";TDUnit16(0,1,0);TDUnit8(0,1,0);TDUnit27(1,0,0);return;}
+    if(uid=="kuHckbBtz9V358dR3CzpP4hCqZ0"){partsEnv="Lagoon";TDUnit16(0,1,0);TDUnit8(0,1,0);return;}
+    if(uid=="5sWBvjJfKr5IvtC5RWaSv8okTwe"){partsEnv="Lagoon";TDUnit36(1,0,0);TDUnit47(1,0,0);TDUnit23(1,0,0);return;}
+    if(uid=="LpCyy9zinSGoReEUoyuEFKTWZ8e"){partsEnv="Lagoon";TDUnit76(1,0,0);return;}
+    if(uid=="sCQNGGQsH7IskJ5hzbLTqvOdJ48"){partsEnv="Lagoon";TDUnit8(0,1,0);TDUnit40(1,0,0);TDUnit12(1,0,0);TDUnit37(1,0,0);return;}
+    if(uid=="HVgVpwJhQCpDk5h0moWcx8R0Shl"){partsEnv="Lagoon";TDUnit28(0,1,0);TDUnit8(0,1,0);TDUnit33(3,0,0);TDUnit36(1,0,0);TDUnit12(2,1,0);TDUnit47(1,0,0);TDUnit27(2,0,0);TDUnit23(2,0,0);return;}
+    if(uid=="Js4o1rScWjD2PQlUaABFLeUrbj8"){partsEnv="Lagoon";TDUnit96(1,0,0);TDUnit12(1,0,0);TDUnit50(1,0,0);TDUnit9(5,0,0);TDUnit56(1,0,0);return;}
+    if(uid=="XUuBzeBgKAx0m6MMstYeTuWZGdb"){partsEnv="Canyon";TDUnit18(0,1,0);TDUnit48(1,0,0);TDUnit49(1,0,0);TDUnit0(0,1,0);return;}
+    if(uid=="JxiYDFatjzBr808xEJ65_HnPeG0"){partsEnv="Canyon";TDUnit60(1,0,0);TDUnit2(2,0,0);TDUnit49(1,0,0);TDUnit0(0,1,0);TDUnit45(1,0,0);TDUnit31(0,1,0);TDUnit1(2,0,0);return;}
+    if(uid=="AcMRh6x4gYXUXaIb9CDnnER6tVg"){partsEnv="Canyon";TDUnit22(1,0,0);TDUnit19(5,0,0);TDUnit18(1,0,0);TDUnit5(1,0,0);return;}
+    if(uid=="xLiIcdqfeDD0uFdt3GeggXEOkuj"){partsEnv="Canyon";TDUnit44(0,2,0);TDUnit34(0,1,0);TDUnit73(1,0,0);TDUnit75(1,0,0);TDUnit1(1,0,0);return;}
+    if(uid=="rLLj3npQ1D1cEMXZWbfXISizwJ4"){partsEnv="Canyon";TDUnit34(1,3,0);TDUnit20(2,0,0);return;}
+    if(uid=="NrppF0G4ENEI9_2V627dPZb0Ii6"){partsEnv="Canyon";TDUnit10(1,0,0);TDUnit6(1,0,0);TDUnit49(1,0,0);return;}
+    if(uid=="RiJpMl2LotrqAO7IjGmIY2BOKHc"){partsEnv="Canyon";TDUnit22(2,0,0);TDUnit24(1,0,0);TDUnit2(4,1,0);TDUnit10(1,0,0);TDUnit6(1,0,0);return;}
+    if(uid=="8TyNQa52fxTJqu2_fW8OEWsxyrj"){partsEnv="Canyon";TDUnit22(3,0,0);TDUnit19(2,0,0);TDUnit24(1,0,0);TDUnit2(7,0,0);return;}
+    if(uid=="KmIiEIrVpxz7vTwQH7HYiXzpd0e"){partsEnv="Canyon";TDUnit18(0,1,0);TDUnit5(0,1,0);TDUnit87(1,0,0);TDUnit6(0,1,0);TDUnit0(0,1,0);TDUnit31(0,1,0);return;}
+    if(uid=="jupNQq_K0bdHpApmLTv0wXfbPU4"){partsEnv="Canyon";TDUnit22(2,0,0);TDUnit60(1,0,0);TDUnit69(1,0,0);TDUnit5(0,1,0);return;}
+    if(uid=="s6dFCATJeTorAgaGx1GsAw87w7h"){partsEnv="Valley";TDUnit42(1,0,0);TDUnit15(1,0,0);return;}
+    if(uid=="qqO6v0Rvm81uUkEjgxBwLKe2V4b"){partsEnv="Valley";TDUnit7(0,0,1);return;}
+    if(uid=="Y10UpwaCJveiJ5z9I0gf9Uezsff"){partsEnv="Valley";TDUnit111(1,0,0);TDUnit13(1,0,0);TDUnit43(1,0,0);TDUnit14(1,2,0);TDUnit52(1,0,0);TDUnit103(1,0,0);TDUnit104(1,0,0);TDUnit54(2,0,0);return;}
+    if(uid=="p3W9LavGCme1yzu59V41sCrNRUa"){partsEnv="Valley";TDUnit7(0,0,1);return;}
+    if(uid=="W3jwefo33f3pBomGJCBaARYp1sj"){partsEnv="Valley";TDUnit15(1,0,0);TDUnit7(0,0,1);return;}
+    if(uid=="I8rEh72b5HUhz8i2KFZIQ8mFdbk"){partsEnv="Valley";TDUnit7(0,0,1);return;}
+    if(uid=="xmKHAzTZ8HjrYvfmtU7erV0IBzc"){partsEnv="Valley";TDUnit41(1,0,0);TDUnit15(0,1,0);TDUnit13(1,0,0);TDUnit43(1,0,0);TDUnit14(2,3,0);TDUnit52(1,0,0);TDUnit54(1,0,0);return;}
+    if(uid=="IRmdgd5tv7BTt8rE5t8RylH5gnh"){partsEnv="Valley";TDUnit65(0,1,0);TDUnit13(1,0,0);TDUnit43(1,0,0);TDUnit14(3,3,0);TDUnit59(1,0,0);return;}
+    if(uid=="68CLItIO8_sqVsnl7qT5xG9Igra"){partsEnv="Valley";TDUnit38(1,0,0);TDUnit21(0,0,1);TDUnit7(0,0,1);return;}
+    if(uid=="YK2ztzDHWI9qpOONtiLVLZPhqef"){partsEnv="Lagoon";TDUnit11(0,1,0);TDUnit26(4,0,0);TDUnit12(2,0,0);TDUnit35(2,0,0);TDUnit9(2,0,0);TDUnit57(2,0,0);return;}
+    if(uid=="phd2Q9GmnZq69LW2YiJp6MpzkNa"){partsEnv="Lagoon";TDUnit76(1,0,0);TDUnit37(1,0,0);TDUnit51(1,0,0);return;}
+    if(uid=="0zHGaeC58PL1ksbwdORokdfm0I"){partsEnv="Lagoon";TDUnit90(1,0,0);TDUnit28(0,1,0);TDUnit8(0,1,0);TDUnit29(1,0,0);TDUnit12(0,1,0);return;}
+    if(uid=="VXVtXk7dtIaRt54XtKWHcoBWyR3"){partsEnv="Lagoon";TDUnit11(0,1,0);TDUnit16(0,1,0);TDUnit30(0,1,0);TDUnit40(0,1,0);return;}
+    if(uid=="GxzE7f6ypuEPBtP6tDPg5qS5o_6"){partsEnv="Lagoon";TDUnit94(0,1,0);return;}
+    if(uid=="2WigIMH1hGIJVnIWvfp9sT1UhJl"){partsEnv="Lagoon";TDUnit16(0,1,0);TDUnit8(0,1,0);return;}
+    if(uid=="TH0qjFPePDYjz3TT057I_JFUhm7"){partsEnv="Lagoon";TDUnit91(1,0,0);TDUnit29(1,0,0);TDUnit26(3,0,0);TDUnit33(0,1,0);TDUnit40(1,0,0);TDUnit12(2,1,0);TDUnit47(1,0,0);return;}
+    if(uid=="thzM84G2xoepxyFXhfb5VmfDIB8"){partsEnv="Lagoon";TDUnit37(1,0,0);TDUnit35(1,0,0);TDUnit51(1,0,0);TDUnit9(4,0,0);return;}
+    if(uid=="jawsnMJtJHjgZN4YOlZuaBrRbke"){partsEnv="Lagoon";TDUnit11(0,1,0);TDUnit28(0,1,0);TDUnit8(0,1,0);TDUnit33(2,1,0);TDUnit36(1,0,0);TDUnit12(0,1,0);TDUnit27(2,0,0);TDUnit23(2,0,0);return;}
+    if(uid=="s5Uu8nrmePxGLkrVkU8TL8uTI63"){partsEnv="Lagoon";TDUnit11(0,2,0);TDUnit50(1,0,0);TDUnit9(3,0,0);return;}
+    if(uid=="9iktGoDZvhqgc_iYLcr9Kkx8E26"){partsEnv="Canyon";TDUnit18(0,1,0);TDUnit39(1,0,0);TDUnit55(1,0,0);TDUnit10(0,1,0);TDUnit6(3,0,0);return;}
+    if(uid=="EcChHIU2xYtOssAfnDF_spESSj0"){partsEnv="Canyon";TDUnit5(1,0,0);TDUnit6(1,0,0);TDUnit0(0,1,0);TDUnit20(1,0,0);TDUnit45(2,0,0);return;}
+    if(uid=="25DU78NJvWNDoGL1UDCFhah3NIh"){partsEnv="Canyon";TDUnit22(0,2,0);TDUnit85(1,0,0);TDUnit19(3,0,0);TDUnit24(1,0,0);TDUnit2(2,1,0);TDUnit5(2,3,0);return;}
+    if(uid=="NpN_t0M_LwwXu8vDpXDO1QlPmC8"){partsEnv="Canyon";TDUnit24(1,0,0);TDUnit18(1,0,0);TDUnit39(2,0,0);TDUnit71(1,0,0);TDUnit46(1,0,0);TDUnit10(1,0,0);return;}
+    if(uid=="2HfsNUIdzA2guwQNaB7iSLrfl4n"){partsEnv="Canyon";TDUnit48(1,0,0);TDUnit6(1,0,0);TDUnit63(4,0,0);TDUnit20(1,1,0);TDUnit1(2,0,0);return;}
+    if(uid=="_EgvFFkMj9gCeQ1QbxXuRK41ymb"){partsEnv="Canyon";TDUnit39(1,0,0);TDUnit70(1,0,0);TDUnit46(3,0,0);TDUnit10(1,0,0);return;}
+    if(uid=="otZWINTIlOi8BvYd_AzSJuF9IJi"){partsEnv="Canyon";TDUnit6(3,0,0);TDUnit34(1,1,0);TDUnit82(2,0,0);TDUnit0(0,1,0);TDUnit74(1,0,0);TDUnit20(1,2,0);TDUnit1(4,1,0);return;}
+    if(uid=="hnba3puzPxrQUojy6yx4szecsRf"){partsEnv="Canyon";TDUnit22(2,0,0);TDUnit19(1,0,0);TDUnit24(1,0,0);TDUnit2(19,0,0);TDUnit5(3,0,0);return;}
+    if(uid=="9ikInR9LycTjz5zc7XcI19RzhTj"){partsEnv="Canyon";TDUnit18(1,2,0);TDUnit44(0,3,0);TDUnit10(0,1,0);TDUnit6(1,1,0);return;}
+    if(uid=="aF7sHBuQQJu4rlura8233lPeCS"){partsEnv="Canyon";TDUnit20(2,0,0);TDUnit45(1,0,0);TDUnit31(0,2,0);return;}
+    if(uid=="pi6_xX462vMw9fgGYh2wL3W1_39"){partsEnv="Valley";TDUnit58(1,1,0);TDUnit42(0,1,0);TDUnit15(1,1,0);TDUnit21(0,0,1);return;}
+    if(uid=="aLoHM7GbsVUvHnqda_4_MKGlZK8"){partsEnv="Valley";TDUnit7(0,0,2);return;}
+    if(uid=="2Cv5wxzkKW4MFnF3RmxHiV7Iv4n"){partsEnv="Valley";TDUnit38(1,0,0);TDUnit13(6,0,0);TDUnit99(1,0,0);TDUnit14(6,1,0);return;}
+    if(uid=="KyjT3_e9DsTPYUUnF3COxzIXNB"){partsEnv="Valley";TDUnit41(0,1,0);TDUnit7(0,0,5);return;}
+    if(uid=="VMd5bbXY58N3fm_WwHJor4iNTb1"){partsEnv="Valley";TDUnit80(0,0,1);return;}
+    if(uid=="PAgMsWjqkZaNw91Rnu6WuvNt462"){partsEnv="Valley";TDUnit41(0,1,0);TDUnit15(0,1,0);return;}
+    if(uid=="aOpJSZ9Yoxh13tEjXzyKax4UAQ5"){partsEnv="Valley";TDUnit21(0,0,1);TDUnit7(0,1,4);return;}
+    if(uid=="CboRVghJtzOcAgjUfXRF1w7vKbj"){partsEnv="Valley";TDUnit58(1,0,0);TDUnit15(1,5,0);TDUnit53(1,0,0);TDUnit13(1,0,0);TDUnit14(3,0,0);return;}
+    if(uid=="iY1GWl69R9BssG64t5tyNG0FtR8"){partsEnv="Valley";TDUnit38(1,0,0);TDUnit15(0,1,0);TDUnit7(0,0,3);return;}
+    if(uid=="VnA7wB11l7UjWYZ5uZGkuNK1_d5"){partsEnv="Valley";TDUnit7(0,1,1);return;}
+    if(uid=="TDQAaKRbvHzDx4ZmgjWre5v9nke"){partsEnv="Lagoon";TDUnit16(0,1,0);TDUnit30(0,1,0);TDUnit95(0,1,0);return;}
+    if(uid=="qKsesW_pHxeyjJcmksW9lp_YSFk"){partsEnv="Lagoon";TDUnit28(0,1,0);TDUnit8(0,3,0);TDUnit33(1,0,0);TDUnit47(2,0,0);return;}
+    if(uid=="eEzasoebsyEdq3_o9PHhCMXT3p5"){partsEnv="Lagoon";TDUnit28(0,1,0);TDUnit30(0,1,0);TDUnit17(1,0,0);TDUnit9(8,0,0);return;}
+    if(uid=="UqclUkIC1ITaOyKj4JdwBEJod1d"){partsEnv="Lagoon";TDUnit17(1,0,0);TDUnit78(1,0,0);TDUnit51(1,0,0);return;}
+    if(uid=="Ye_5gMpzhv9hG9j2a4E6EKmTbq5"){partsEnv="Lagoon";TDUnit83(0,2,0);TDUnit11(0,1,0);TDUnit77(0,1,0);TDUnit17(1,0,0);return;}
+    if(uid=="FS0m32BradjHWWbKkLdHpX7YVkm"){partsEnv="Lagoon";TDUnit9(1,0,0);return;}
+    if(uid=="AciwOlVsLPm7j_y4cr17cJw1yfh"){partsEnv="Lagoon";TDUnit8(0,2,0);TDUnit29(2,0,0);TDUnit93(1,0,0);TDUnit26(1,0,0);TDUnit12(1,0,0);TDUnit37(1,0,0);TDUnit35(1,0,0);TDUnit9(2,0,0);TDUnit27(1,0,0);TDUnit61(1,0,0);TDUnit23(1,0,0);TDUnit57(1,0,0);return;}
+    if(uid=="Zq4c6rhDBY9RjOj0k5lVQSQRH7i"){partsEnv="Lagoon";TDUnit29(1,0,0);TDUnit26(1,0,0);TDUnit12(1,0,0);TDUnit27(1,0,0);TDUnit61(1,0,0);TDUnit23(1,0,0);TDUnit79(1,0,0);TDUnit57(1,0,0);return;}
+    if(uid=="oCAbM52wUJDdkvRax1Xs8RJXawa"){partsEnv="Lagoon";TDUnit28(0,1,0);return;}
+    if(uid=="Q2a4rGOTCBy6_EdbY4mz7nEEKsb"){partsEnv="Lagoon";TDUnit11(0,1,0);TDUnit37(1,0,0);TDUnit9(1,0,0);return;}
+    if(uid=="tKBMYOyD3Rapb8RDlJYdpx8APn4"){partsEnv="Canyon";TDUnit22(1,1,0);TDUnit19(0,3,0);TDUnit18(4,0,0);TDUnit2(0,4,0);TDUnit5(2,1,0);return;}
+    if(uid=="1R0bP4J39jbsO8gNlY3FdLUCcF7"){partsEnv="Canyon";TDUnit19(2,0,0);TDUnit88(0,1,0);TDUnit55(2,0,0);TDUnit6(3,0,0);TDUnit74(1,0,0);TDUnit20(1,0,0);return;}
+    if(uid=="6kdKGzEKMWr5WxzHWalcMIxluxc"){partsEnv="Canyon";TDUnit24(1,0,0);TDUnit2(9,3,0);TDUnit5(2,0,0);TDUnit105(0,0,3);TDUnit10(1,0,0);TDUnit6(2,0,0);return;}
+    if(uid=="jAAKFqE6TaWBEs46CxPrRIUxoVb"){partsEnv="Canyon";TDUnit44(0,4,0);TDUnit10(1,0,0);TDUnit25(0,1,0);TDUnit6(0,1,0);return;}
+    if(uid=="Xs9DrZBjJRBJxB0u3A6r2oBZFI2"){partsEnv="Canyon";TDUnit48(1,0,0);TDUnit6(0,1,0);TDUnit34(0,1,0);TDUnit31(1,0,0);TDUnit1(1,2,0);return;}
+    if(uid=="M6nANSdZpC4vw4g0gycc_S0AWsg"){partsEnv="Canyon";TDUnit70(1,0,0);TDUnit62(5,0,0);TDUnit46(1,0,0);TDUnit10(1,0,0);TDUnit6(1,0,0);return;}
+    if(uid=="j5zlqFpy8Lown4u0nNc6SwJd8Ic"){partsEnv="Canyon";TDUnit105(0,3,0);TDUnit110(0,1,0);TDUnit10(1,0,0);TDUnit25(0,1,0);TDUnit6(2,0,0);return;}
+    if(uid=="v_s57SqzQsCA12W5zobKGE4EQRj"){partsEnv="Canyon";TDUnit10(1,0,0);TDUnit25(1,0,0);TDUnit6(9,0,0);return;}
+    if(uid=="HO_Zz7870O01sZAlJHzEsEwuXDi"){partsEnv="Canyon";TDUnit10(1,0,0);TDUnit25(0,1,0);TDUnit6(2,0,0);return;}
+    if(uid=="2YGj98HUSuraSUO9Mvkn5WxIIea"){partsEnv="Canyon";TDUnit107(0,1,0);TDUnit106(0,2,0);return;}
+    if(uid=="95GEEYvptuvUUeB80veyvItKFkm"){partsEnv="Valley";TDUnit67(0,2,0);TDUnit80(0,1,0);return;}
+    if(uid=="HVJkqdqkiCO6H6R_bDBm86Ndyog"){partsEnv="Valley";TDUnit13(1,0,0);TDUnit14(1,0,0);TDUnit59(1,0,0);TDUnit7(0,0,3);return;}
+    if(uid=="IQDPlWiPHbYfoH7LpU7j3qw16hg"){partsEnv="Valley";TDUnit98(0,1,0);TDUnit13(3,0,0);TDUnit14(1,0,0);TDUnit7(0,0,2);return;}
+    if(uid=="7X_JzSrO96GImIpjyacthDRymok"){partsEnv="Valley";TDUnit7(0,0,3);return;}
+    if(uid=="N7Ex1NP45Q6cBD_NYkfzSf7X0sl"){partsEnv="Valley";TDUnit58(0,1,0);TDUnit15(0,1,0);TDUnit21(0,0,1);return;}
+    if(uid=="7HP1tdkXl8ZMLGzw3csSkLVCsni"){partsEnv="Valley";TDUnit7(0,0,2);return;}
+    if(uid=="GZaxZgUMMRkj7VNnSetTPp4ccTk"){partsEnv="Valley";TDUnit65(2,2,0);TDUnit13(1,0,0);TDUnit43(1,0,0);TDUnit14(9,4,0);TDUnit102(1,0,0);TDUnit52(1,0,0);return;}
+    if(uid=="Xr_g62st9RYzdspFFBU_upTg3Yh"){partsEnv="Valley";TDUnit21(0,0,1);TDUnit7(0,0,5);return;}
+    if(uid=="I6Po_3kuiSpwoihp30JLERM5B9g"){partsEnv="Valley";TDUnit67(0,2,0);TDUnit7(0,0,1);return;}
+    if(uid=="3SHnlC14e5tS_bA7RWvqawear_e"){partsEnv="Valley";TDUnit21(0,1,0);TDUnit7(0,4,0);return;}
+    if(uid=="sMUGuODgGHV34seWn_kD5EUcs2c"){partsEnv="Lagoon";TDUnit16(0,1,0);TDUnit8(0,2,0);TDUnit17(1,0,0);TDUnit9(2,0,0);return;}
+    if(uid=="rig31CU2M3VKnLPiq1C4I85zPkc"){partsEnv="Lagoon";TDUnit8(0,2,0);return;}
+    if(uid=="AbgK02nTIcpUcsN0JSOxDRPUCGk"){partsEnv="Lagoon";TDUnit89(1,0,0);TDUnit8(0,1,0);TDUnit35(1,0,0);TDUnit9(6,0,0);TDUnit32(1,0,0);return;}
+    if(uid=="lKGP2Ww2uZpI_xBZH5gyHYYgzX8"){partsEnv="Lagoon";TDUnit11(0,1,0);TDUnit8(0,2,0);TDUnit17(6,0,0);TDUnit78(1,0,0);TDUnit9(8,0,0);return;}
+    if(uid=="GZ26lCDCvjgBRj6d_ANl4fE5Iqf"){partsEnv="Lagoon";TDUnit11(0,3,0);TDUnit77(0,1,0);TDUnit8(0,3,0);TDUnit66(1,0,0);TDUnit29(3,0,0);TDUnit26(2,0,0);TDUnit12(2,0,0);TDUnit27(2,0,0);TDUnit23(1,0,0);TDUnit56(1,0,0);TDUnit79(1,0,0);return;}
+    if(uid=="1J_nideio5QbS3MbCVR8_yiDEK4"){partsEnv="Lagoon";TDUnit11(0,1,0);TDUnit8(0,4,0);TDUnit26(1,0,0);TDUnit36(1,0,0);TDUnit12(1,0,0);return;}
+    if(uid=="LRW7aJL2ZnupWCQfaGKBHCycbFh"){partsEnv="Lagoon";TDUnit11(0,1,0);TDUnit28(0,1,0);TDUnit64(3,0,0);TDUnit29(5,0,0);TDUnit26(6,0,0);TDUnit33(3,0,0);TDUnit36(1,0,0);TDUnit12(3,0,0);TDUnit27(2,0,0);TDUnit23(1,0,0);TDUnit56(2,0,0);return;}
+    if(uid=="j_YiZs_L0T9BXoIs1hLggtQCff"){partsEnv="Lagoon";TDUnit8(0,2,0);return;}
+    if(uid=="FxN8Yy1CHKMCmrNeGrELTVYJ2Vd"){partsEnv="Lagoon";TDUnit11(0,1,0);TDUnit8(0,1,0);return;}
+    if(uid=="oqrrUzNlc3S6wz90XIt7qUl9282"){partsEnv="Lagoon";TDUnit11(0,1,0);TDUnit17(2,0,0);TDUnit50(1,0,0);TDUnit9(9,0,0);TDUnit32(2,0,0);return;}
+    if(uid=="EH4nf8VXv6fAXLdhGYOQz1LM3Tk"){partsEnv="Canyon";TDUnit2(0,1,0);TDUnit6(1,3,0);TDUnit0(0,1,0);TDUnit20(0,2,0);TDUnit31(0,1,0);TDUnit1(1,1,0);return;}
+    if(uid=="FMieDDGOAwpXVisGRaay18HPu70"){partsEnv="Canyon";TDUnit22(1,1,0);TDUnit19(2,0,0);TDUnit69(1,0,0);TDUnit24(1,0,0);TDUnit2(1,2,0);TDUnit4(3,0,0);TDUnit5(2,3,0);return;}
+    if(uid=="KyAXpFpXuUVDZQncN24VLniyQH0"){partsEnv="Canyon";TDUnit18(1,0,0);TDUnit10(1,0,0);TDUnit25(0,1,0);TDUnit6(4,0,0);return;}
+    if(uid=="FhcfV_F66ez3v9zTIPJtZz_Qxte"){partsEnv="Canyon";TDUnit62(3,0,0);TDUnit71(1,0,0);TDUnit46(2,0,0);TDUnit72(1,0,0);TDUnit25(0,1,0);TDUnit6(1,1,0);return;}
+    if(uid=="fDUySVC83qgtyKd3tAKbyrUTCyf"){partsEnv="Canyon";TDUnit63(3,0,0);TDUnit31(2,0,0);return;}
+    if(uid=="eho1V0npoKPbLZMeqhT20WEXcx0"){partsEnv="Canyon";TDUnit19(0,1,0);TDUnit18(5,2,0);TDUnit2(0,1,0);TDUnit5(0,1,0);TDUnit6(2,1,0);return;}
+    if(uid=="FIweya9BFNlLe4QayGvDZZeOJhj"){partsEnv="Canyon";TDUnit39(1,0,0);TDUnit55(0,1,0);TDUnit10(1,0,0);TDUnit25(1,0,0);TDUnit6(4,5,0);return;}
+    if(uid=="0nJCC65KDq8wEnu9r488Z4KdZXd"){partsEnv="Canyon";TDUnit19(1,0,0);TDUnit2(1,10,0);TDUnit5(8,5,0);TDUnit86(1,0,0);return;}
+    if(uid=="MJHMdiyUVC68MNPVV5hwWE6CQX"){partsEnv="Canyon";TDUnit5(1,0,0);TDUnit105(0,2,0);TDUnit108(0,1,0);TDUnit107(0,2,0);TDUnit106(0,1,1);TDUnit39(2,0,0);TDUnit72(1,0,0);TDUnit6(2,0,0);return;}
+    if(uid=="ipm7ukiOrMineS1aHIxghCfkDA7"){partsEnv="Canyon";TDUnit2(1,1,0);TDUnit5(2,1,0);TDUnit109(0,1,2);TDUnit108(0,1,0);TDUnit107(0,0,1);TDUnit106(0,1,0);TDUnit10(1,0,0);TDUnit6(2,0,0);TDUnit20(1,0,0);TDUnit45(4,1,0);TDUnit31(2,0,0);TDUnit1(0,1,0);return;}
+    if(uid=="LyfHT_vqdDTeYPHlVeqcK0orbj1"){partsEnv="Valley";TDUnit21(0,0,1);TDUnit7(0,0,2);return;}
+    if(uid=="bmJW8IhHoQiYAwoQW81chlQAr09"){partsEnv="Valley";TDUnit7(0,0,4);return;}
+    if(uid=="LsdRidAAMcDiipSpjRw1GuSRkr7"){partsEnv="Valley";TDUnit38(1,0,0);TDUnit15(0,6,0);TDUnit13(1,0,0);TDUnit14(17,6,0);return;}
+    if(uid=="dCDzG1quVV66HoXU5kgsWNeML0l"){partsEnv="Valley";TDUnit7(0,0,5);return;}
+    if(uid=="F2X_qJtLTsr_Ybk7hSk7Vpt2_p9"){partsEnv="Valley";TDUnit21(0,1,0);TDUnit7(0,8,0);return;}
+    if(uid=="Cj4TJm7Je2zJFxce3VArh35c35f"){partsEnv="Valley";TDUnit42(1,0,0);TDUnit15(1,11,0);TDUnit68(2,0,0);TDUnit53(12,0,0);return;}
+    if(uid=="f_6_mQuDIqNeJLAlnIAlC9c45Og"){partsEnv="Valley";TDUnit13(1,0,0);return;}
+    if(uid=="uksTK9yxnXdE7aKnwKhJeoxYK7l"){partsEnv="Valley";TDUnit7(0,0,21);return;}
+    if(uid=="1SGJVgDg63R4pE3XWKrUsbc96Cb"){partsEnv="Valley";TDUnit21(0,0,2);TDUnit7(0,0,10);return;}
+    if(uid=="Gdpm02uXTvSLhzbA2yAF3MGyrR7"){partsEnv="Valley";TDUnit68(1,0,0);TDUnit53(10,0,0);TDUnit21(0,0,1);TDUnit7(0,0,15);return;}
+    if(uid=="tdSLUTsyERwEz5_kF89jZob1dnb"){partsEnv="Lagoon";TDUnit16(0,1,0);TDUnit8(0,3,0);TDUnit30(0,1,0);return;}
+    if(uid=="PwqKtpp9AeWdklb2e6n1FHi_Qyf"){partsEnv="Lagoon";TDUnit17(9,0,0);TDUnit51(1,0,0);TDUnit9(8,0,0);TDUnit32(1,0,0);return;}
+    if(uid=="o_yd_otJJyiMXYJ1FTWCbPpVOPm"){partsEnv="Lagoon";TDUnit28(0,1,0);TDUnit8(0,3,0);TDUnit23(1,0,0);return;}
+    if(uid=="dZrC7tbSLf_gd9SLuVZlZoHYyKi"){partsEnv="Lagoon";TDUnit66(3,0,0);TDUnit64(2,0,0);TDUnit92(1,0,0);TDUnit26(4,0,0);TDUnit33(2,0,0);TDUnit36(1,0,0);TDUnit40(0,1,0);TDUnit12(8,2,0);TDUnit61(1,0,0);TDUnit23(2,0,0);return;}
+    if(uid=="ub8B4iFEg6u7bXEuXOJQKxkcaVa"){partsEnv="Lagoon";TDUnit97(1,0,0);TDUnit17(3,0,0);TDUnit50(1,0,0);TDUnit9(10,0,0);TDUnit32(5,0,0);return;}
+    if(uid=="BBJ3GDjzvFRWOaD6lDSN1OfGnv"){partsEnv="Lagoon";TDUnit11(0,1,0);TDUnit16(0,1,0);TDUnit8(0,1,0);TDUnit30(0,1,0);return;}
+    if(uid=="fDgNq0jTJJe_9uOwa3INVr1zGR9"){partsEnv="Lagoon";TDUnit8(0,1,0);return;}
+    if(uid=="VFiGxwPZT__VymNhHvzC7lSKsDc"){partsEnv="Lagoon";TDUnit35(1,0,0);TDUnit17(4,0,0);TDUnit9(17,0,0);TDUnit32(4,0,0);TDUnit81(4,0,0);return;}
+    if(uid=="CyzK3bS5J6lCY_RvQMORI4DPYvm"){partsEnv="Lagoon";TDUnit11(0,7,0);TDUnit16(0,1,0);TDUnit8(0,14,0);TDUnit30(0,4,0);TDUnit9(2,0,0);return;}
+    if(uid=="Ouw0TlRpJ7VSBmK1FgQowyVTAab"){partsEnv="Lagoon";TDUnit11(0,1,0);TDUnit16(0,1,0);TDUnit8(0,11,0);TDUnit30(0,4,0);TDUnit17(1,0,0);TDUnit84(2,0,0);TDUnit9(5,0,0);TDUnit32(3,0,0);return;}
+}
+bool TDOnDisk(const string &in root,uint n){return n<entries.Length && Sized(root+entries[n].path,entries[n].bytes);}
+bool HasPartFiles(const string &in uid){
+    string root=Folder(IO::FromAppFolder(""))+"GameData/";
+    if(uid=="rdClvxHy8JgOjrNrEbK4X5Jj7V")return TDOnDisk(root,1569) && TDOnDisk(root,1408) && TDOnDisk(root,1353);
+    if(uid=="4pQoOddIpzHQdtVNLcK3tvNvbo7")return TDOnDisk(root,1350) && TDOnDisk(root,1575) && TDOnDisk(root,1353);
+    if(uid=="GxU3iOGT7Smt_Zs77TZoL8rCCa8")return TDOnDisk(root,1531) && TDOnDisk(root,1405) && TDOnDisk(root,1355) && TDOnDisk(root,1361) && TDOnDisk(root,1358) && TDOnDisk(root,1363) && TDOnDisk(root,1422) && TDOnDisk(root,1366);
+    if(uid=="8sHSwzzzjNRUCH5w8T94sUfPZre")return TDOnDisk(root,1422) && TDOnDisk(root,1501) && TDOnDisk(root,1447) && TDOnDisk(root,1350) && TDOnDisk(root,1353);
+    if(uid=="_yG041avqwhMvYr7BptqG_o4ZE6")return TDOnDisk(root,1482) && TDOnDisk(root,1366) && TDOnDisk(root,1447) && TDOnDisk(root,1350) && TDOnDisk(root,1408);
+    if(uid=="rlHkbV9pSPBccx1z1HVk5DwrMri")return TDOnDisk(root,1414) && TDOnDisk(root,1419) && TDOnDisk(root,1355) && TDOnDisk(root,1350) && TDOnDisk(root,1353);
+    if(uid=="8M0gG9tU4iabde3J3prTbyM4wn7")return TDOnDisk(root,1355) && TDOnDisk(root,1361) && TDOnDisk(root,1350);
+    if(uid=="UPo3szSC7VUHvBQMPcaLA8P0nMl")return TDOnDisk(root,1419) && TDOnDisk(root,1401) && TDOnDisk(root,1496) && TDOnDisk(root,1378);
+    if(uid=="eCcrPpKsfMIwzKk0MQc7BBUBot4")return TDOnDisk(root,1471) && TDOnDisk(root,1387) && TDOnDisk(root,1390);
+    if(uid=="UZ548IRpA1wX5Tf6Age9mnxg1Gm")return TDOnDisk(root,1476) && TDOnDisk(root,1393) && TDOnDisk(root,1508);
+    if(uid=="SJfPiBMcAZh3BQyZ39SrjzEjz61")return TDOnDisk(root,1471) && TDOnDisk(root,1460) && TDOnDisk(root,1393) && TDOnDisk(root,1369);
+    if(uid=="1vVNEWkhaxf6Pbd4IkgWTYimIc0")return TDOnDisk(root,1476);
+    if(uid=="f22AD7faeO4y9m_uoORV0AwKzag")return TDOnDisk(root,1387) && TDOnDisk(root,1390) && TDOnDisk(root,1641) && TDOnDisk(root,1643) && TDOnDisk(root,1513);
+    if(uid=="Qw7um9iQoXs1gcd6p6yyzdELwCm")return TDOnDisk(root,1369);
+    if(uid=="6uDWp2IKnHQFAyNDlqZR5N_dlQm")return TDOnDisk(root,1460) && TDOnDisk(root,1390) && TDOnDisk(root,1527);
+    if(uid=="5ocjGecH6ndTR19tsz_SoH29gXf")return TDOnDisk(root,1387) && TDOnDisk(root,1479);
+    if(uid=="bjEvsdH1evcZyToEhqc2KVg0eoa")return TDOnDisk(root,1432) && TDOnDisk(root,1466) && TDOnDisk(root,1457) && TDOnDisk(root,1450) && TDOnDisk(root,1373);
+    if(uid=="4kJi4x9PTLAdiqM4fCfXPPB8sGg")return TDOnDisk(root,1396) && TDOnDisk(root,1371) && TDOnDisk(root,1383) && TDOnDisk(root,1373) && TDOnDisk(root,1427);
+    if(uid=="k_ldRH_nhe3CoUnV1ZhJLFdZk0i")return TDOnDisk(root,1396) && TDOnDisk(root,1371) && TDOnDisk(root,1427);
+    if(uid=="kuHckbBtz9V358dR3CzpP4hCqZ0")return TDOnDisk(root,1396) && TDOnDisk(root,1371);
+    if(uid=="5sWBvjJfKr5IvtC5RWaSv8okTwe")return TDOnDisk(root,1454) && TDOnDisk(root,1491) && TDOnDisk(root,1416);
+    if(uid=="LpCyy9zinSGoReEUoyuEFKTWZ8e")return TDOnDisk(root,1578);
+    if(uid=="sCQNGGQsH7IskJ5hzbLTqvOdJ48")return TDOnDisk(root,1371) && TDOnDisk(root,1466) && TDOnDisk(root,1383) && TDOnDisk(root,1457);
+    if(uid=="HVgVpwJhQCpDk5h0moWcx8R0Shl")return TDOnDisk(root,1430) && TDOnDisk(root,1371) && TDOnDisk(root,1442) && TDOnDisk(root,1454) && TDOnDisk(root,1383) && TDOnDisk(root,1491) && TDOnDisk(root,1427) && TDOnDisk(root,1416);
+    if(uid=="Js4o1rScWjD2PQlUaABFLeUrbj8")return TDOnDisk(root,1632) && TDOnDisk(root,1383) && TDOnDisk(root,1504) && TDOnDisk(root,1373) && TDOnDisk(root,1520);
+    if(uid=="XUuBzeBgKAx0m6MMstYeTuWZGdb")return TDOnDisk(root,1401) && TDOnDisk(root,1496) && TDOnDisk(root,1501) && TDOnDisk(root,1350);
+    if(uid=="JxiYDFatjzBr808xEJ65_HnPeG0")return TDOnDisk(root,1531) && TDOnDisk(root,1355) && TDOnDisk(root,1501) && TDOnDisk(root,1350) && TDOnDisk(root,1485) && TDOnDisk(root,1437) && TDOnDisk(root,1353);
+    if(uid=="AcMRh6x4gYXUXaIb9CDnnER6tVg")return TDOnDisk(root,1414) && TDOnDisk(root,1405) && TDOnDisk(root,1401) && TDOnDisk(root,1363);
+    if(uid=="xLiIcdqfeDD0uFdt3GeggXEOkuj")return TDOnDisk(root,1482) && TDOnDisk(root,1447) && TDOnDisk(root,1569) && TDOnDisk(root,1575) && TDOnDisk(root,1353);
+    if(uid=="rLLj3npQ1D1cEMXZWbfXISizwJ4")return TDOnDisk(root,1447) && TDOnDisk(root,1408);
+    if(uid=="NrppF0G4ENEI9_2V627dPZb0Ii6")return TDOnDisk(root,1378) && TDOnDisk(root,1366) && TDOnDisk(root,1501);
+    if(uid=="RiJpMl2LotrqAO7IjGmIY2BOKHc")return TDOnDisk(root,1414) && TDOnDisk(root,1419) && TDOnDisk(root,1355) && TDOnDisk(root,1378) && TDOnDisk(root,1366);
+    if(uid=="8TyNQa52fxTJqu2_fW8OEWsxyrj")return TDOnDisk(root,1414) && TDOnDisk(root,1405) && TDOnDisk(root,1419) && TDOnDisk(root,1355);
+    if(uid=="KmIiEIrVpxz7vTwQH7HYiXzpd0e")return TDOnDisk(root,1401) && TDOnDisk(root,1363) && TDOnDisk(root,1607) && TDOnDisk(root,1366) && TDOnDisk(root,1350) && TDOnDisk(root,1437);
+    if(uid=="jupNQq_K0bdHpApmLTv0wXfbPU4")return TDOnDisk(root,1414) && TDOnDisk(root,1531) && TDOnDisk(root,1555) && TDOnDisk(root,1363);
+    if(uid=="s6dFCATJeTorAgaGx1GsAw87w7h")return TDOnDisk(root,1476) && TDOnDisk(root,1393);
+    if(uid=="qqO6v0Rvm81uUkEjgxBwLKe2V4b")return TDOnDisk(root,1369);
+    if(uid=="Y10UpwaCJveiJ5z9I0gf9Uezsff")return TDOnDisk(root,1664) && TDOnDisk(root,1387) && TDOnDisk(root,1479) && TDOnDisk(root,1390) && TDOnDisk(root,1508) && TDOnDisk(root,1647) && TDOnDisk(root,1649) && TDOnDisk(root,1513);
+    if(uid=="p3W9LavGCme1yzu59V41sCrNRUa")return TDOnDisk(root,1369);
+    if(uid=="W3jwefo33f3pBomGJCBaARYp1sj")return TDOnDisk(root,1393) && TDOnDisk(root,1369);
+    if(uid=="I8rEh72b5HUhz8i2KFZIQ8mFdbk")return TDOnDisk(root,1369);
+    if(uid=="xmKHAzTZ8HjrYvfmtU7erV0IBzc")return TDOnDisk(root,1471) && TDOnDisk(root,1393) && TDOnDisk(root,1387) && TDOnDisk(root,1479) && TDOnDisk(root,1390) && TDOnDisk(root,1508) && TDOnDisk(root,1513);
+    if(uid=="IRmdgd5tv7BTt8rE5t8RylH5gnh")return TDOnDisk(root,1546) && TDOnDisk(root,1387) && TDOnDisk(root,1479) && TDOnDisk(root,1390) && TDOnDisk(root,1527);
+    if(uid=="68CLItIO8_sqVsnl7qT5xG9Igra")return TDOnDisk(root,1460) && TDOnDisk(root,1411) && TDOnDisk(root,1369);
+    if(uid=="YK2ztzDHWI9qpOONtiLVLZPhqef")return TDOnDisk(root,1380) && TDOnDisk(root,1424) && TDOnDisk(root,1383) && TDOnDisk(root,1450) && TDOnDisk(root,1373) && TDOnDisk(root,1522);
+    if(uid=="phd2Q9GmnZq69LW2YiJp6MpzkNa")return TDOnDisk(root,1578) && TDOnDisk(root,1457) && TDOnDisk(root,1506);
+    if(uid=="0zHGaeC58PL1ksbwdORokdfm0I")return TDOnDisk(root,1616) && TDOnDisk(root,1430) && TDOnDisk(root,1371) && TDOnDisk(root,1432) && TDOnDisk(root,1383);
+    if(uid=="VXVtXk7dtIaRt54XtKWHcoBWyR3")return TDOnDisk(root,1380) && TDOnDisk(root,1396) && TDOnDisk(root,1434) && TDOnDisk(root,1466);
+    if(uid=="GxzE7f6ypuEPBtP6tDPg5qS5o_6")return TDOnDisk(root,1625);
+    if(uid=="2WigIMH1hGIJVnIWvfp9sT1UhJl")return TDOnDisk(root,1396) && TDOnDisk(root,1371);
+    if(uid=="TH0qjFPePDYjz3TT057I_JFUhm7")return TDOnDisk(root,1619) && TDOnDisk(root,1432) && TDOnDisk(root,1424) && TDOnDisk(root,1442) && TDOnDisk(root,1466) && TDOnDisk(root,1383) && TDOnDisk(root,1491);
+    if(uid=="thzM84G2xoepxyFXhfb5VmfDIB8")return TDOnDisk(root,1457) && TDOnDisk(root,1450) && TDOnDisk(root,1506) && TDOnDisk(root,1373);
+    if(uid=="jawsnMJtJHjgZN4YOlZuaBrRbke")return TDOnDisk(root,1380) && TDOnDisk(root,1430) && TDOnDisk(root,1371) && TDOnDisk(root,1442) && TDOnDisk(root,1454) && TDOnDisk(root,1383) && TDOnDisk(root,1427) && TDOnDisk(root,1416);
+    if(uid=="s5Uu8nrmePxGLkrVkU8TL8uTI63")return TDOnDisk(root,1380) && TDOnDisk(root,1504) && TDOnDisk(root,1373);
+    if(uid=="9iktGoDZvhqgc_iYLcr9Kkx8E26")return TDOnDisk(root,1401) && TDOnDisk(root,1463) && TDOnDisk(root,1518) && TDOnDisk(root,1378) && TDOnDisk(root,1366);
+    if(uid=="EcChHIU2xYtOssAfnDF_spESSj0")return TDOnDisk(root,1363) && TDOnDisk(root,1366) && TDOnDisk(root,1350) && TDOnDisk(root,1408) && TDOnDisk(root,1485);
+    if(uid=="25DU78NJvWNDoGL1UDCFhah3NIh")return TDOnDisk(root,1414) && TDOnDisk(root,1601) && TDOnDisk(root,1405) && TDOnDisk(root,1419) && TDOnDisk(root,1355) && TDOnDisk(root,1363);
+    if(uid=="NpN_t0M_LwwXu8vDpXDO1QlPmC8")return TDOnDisk(root,1419) && TDOnDisk(root,1401) && TDOnDisk(root,1463) && TDOnDisk(root,1561) && TDOnDisk(root,1488) && TDOnDisk(root,1378);
+    if(uid=="2HfsNUIdzA2guwQNaB7iSLrfl4n")return TDOnDisk(root,1496) && TDOnDisk(root,1366) && TDOnDisk(root,1540) && TDOnDisk(root,1408) && TDOnDisk(root,1353);
+    if(uid=="_EgvFFkMj9gCeQ1QbxXuRK41ymb")return TDOnDisk(root,1463) && TDOnDisk(root,1558) && TDOnDisk(root,1488) && TDOnDisk(root,1378);
+    if(uid=="otZWINTIlOi8BvYd_AzSJuF9IJi")return TDOnDisk(root,1366) && TDOnDisk(root,1447) && TDOnDisk(root,1593) && TDOnDisk(root,1350) && TDOnDisk(root,1572) && TDOnDisk(root,1408) && TDOnDisk(root,1353);
+    if(uid=="hnba3puzPxrQUojy6yx4szecsRf")return TDOnDisk(root,1414) && TDOnDisk(root,1405) && TDOnDisk(root,1419) && TDOnDisk(root,1355) && TDOnDisk(root,1363);
+    if(uid=="9ikInR9LycTjz5zc7XcI19RzhTj")return TDOnDisk(root,1401) && TDOnDisk(root,1482) && TDOnDisk(root,1378) && TDOnDisk(root,1366);
+    if(uid=="aF7sHBuQQJu4rlura8233lPeCS")return TDOnDisk(root,1408) && TDOnDisk(root,1485) && TDOnDisk(root,1437);
+    if(uid=="pi6_xX462vMw9fgGYh2wL3W1_39")return TDOnDisk(root,1525) && TDOnDisk(root,1476) && TDOnDisk(root,1393) && TDOnDisk(root,1411);
+    if(uid=="aLoHM7GbsVUvHnqda_4_MKGlZK8")return TDOnDisk(root,1369);
+    if(uid=="2Cv5wxzkKW4MFnF3RmxHiV7Iv4n")return TDOnDisk(root,1460) && TDOnDisk(root,1387) && TDOnDisk(root,1639) && TDOnDisk(root,1390);
+    if(uid=="KyjT3_e9DsTPYUUnF3COxzIXNB")return TDOnDisk(root,1471) && TDOnDisk(root,1369);
+    if(uid=="VMd5bbXY58N3fm_WwHJor4iNTb1")return TDOnDisk(root,1587);
+    if(uid=="PAgMsWjqkZaNw91Rnu6WuvNt462")return TDOnDisk(root,1471) && TDOnDisk(root,1393);
+    if(uid=="aOpJSZ9Yoxh13tEjXzyKax4UAQ5")return TDOnDisk(root,1411) && TDOnDisk(root,1369);
+    if(uid=="CboRVghJtzOcAgjUfXRF1w7vKbj")return TDOnDisk(root,1525) && TDOnDisk(root,1393) && TDOnDisk(root,1510) && TDOnDisk(root,1387) && TDOnDisk(root,1390);
+    if(uid=="iY1GWl69R9BssG64t5tyNG0FtR8")return TDOnDisk(root,1460) && TDOnDisk(root,1393) && TDOnDisk(root,1369);
+    if(uid=="VnA7wB11l7UjWYZ5uZGkuNK1_d5")return TDOnDisk(root,1369);
+    if(uid=="TDQAaKRbvHzDx4ZmgjWre5v9nke")return TDOnDisk(root,1396) && TDOnDisk(root,1434) && TDOnDisk(root,1628);
+    if(uid=="qKsesW_pHxeyjJcmksW9lp_YSFk")return TDOnDisk(root,1430) && TDOnDisk(root,1371) && TDOnDisk(root,1442) && TDOnDisk(root,1491);
+    if(uid=="eEzasoebsyEdq3_o9PHhCMXT3p5")return TDOnDisk(root,1430) && TDOnDisk(root,1434) && TDOnDisk(root,1397) && TDOnDisk(root,1373);
+    if(uid=="UqclUkIC1ITaOyKj4JdwBEJod1d")return TDOnDisk(root,1397) && TDOnDisk(root,1581) && TDOnDisk(root,1506);
+    if(uid=="Ye_5gMpzhv9hG9j2a4E6EKmTbq5")return TDOnDisk(root,1596) && TDOnDisk(root,1380) && TDOnDisk(root,1580) && TDOnDisk(root,1397);
+    if(uid=="FS0m32BradjHWWbKkLdHpX7YVkm")return TDOnDisk(root,1373);
+    if(uid=="AciwOlVsLPm7j_y4cr17cJw1yfh")return TDOnDisk(root,1371) && TDOnDisk(root,1432) && TDOnDisk(root,1623) && TDOnDisk(root,1424) && TDOnDisk(root,1383) && TDOnDisk(root,1457) && TDOnDisk(root,1450) && TDOnDisk(root,1373) && TDOnDisk(root,1427) && TDOnDisk(root,1534) && TDOnDisk(root,1416) && TDOnDisk(root,1522);
+    if(uid=="Zq4c6rhDBY9RjOj0k5lVQSQRH7i")return TDOnDisk(root,1432) && TDOnDisk(root,1424) && TDOnDisk(root,1383) && TDOnDisk(root,1427) && TDOnDisk(root,1534) && TDOnDisk(root,1416) && TDOnDisk(root,1583) && TDOnDisk(root,1522);
+    if(uid=="oCAbM52wUJDdkvRax1Xs8RJXawa")return TDOnDisk(root,1430);
+    if(uid=="Q2a4rGOTCBy6_EdbY4mz7nEEKsb")return TDOnDisk(root,1380) && TDOnDisk(root,1457) && TDOnDisk(root,1373);
+    if(uid=="tKBMYOyD3Rapb8RDlJYdpx8APn4")return TDOnDisk(root,1414) && TDOnDisk(root,1405) && TDOnDisk(root,1401) && TDOnDisk(root,1355) && TDOnDisk(root,1363);
+    if(uid=="1R0bP4J39jbsO8gNlY3FdLUCcF7")return TDOnDisk(root,1405) && TDOnDisk(root,1610) && TDOnDisk(root,1518) && TDOnDisk(root,1366) && TDOnDisk(root,1572) && TDOnDisk(root,1408);
+    if(uid=="6kdKGzEKMWr5WxzHWalcMIxluxc")return TDOnDisk(root,1419) && TDOnDisk(root,1355) && TDOnDisk(root,1363) && TDOnDisk(root,1651) && TDOnDisk(root,1378) && TDOnDisk(root,1366);
+    if(uid=="jAAKFqE6TaWBEs46CxPrRIUxoVb")return TDOnDisk(root,1482) && TDOnDisk(root,1378) && TDOnDisk(root,1422) && TDOnDisk(root,1366);
+    if(uid=="Xs9DrZBjJRBJxB0u3A6r2oBZFI2")return TDOnDisk(root,1496) && TDOnDisk(root,1366) && TDOnDisk(root,1447) && TDOnDisk(root,1437) && TDOnDisk(root,1353);
+    if(uid=="M6nANSdZpC4vw4g0gycc_S0AWsg")return TDOnDisk(root,1558) && TDOnDisk(root,1537) && TDOnDisk(root,1488) && TDOnDisk(root,1378) && TDOnDisk(root,1366);
+    if(uid=="j5zlqFpy8Lown4u0nNc6SwJd8Ic")return TDOnDisk(root,1651) && TDOnDisk(root,1661) && TDOnDisk(root,1378) && TDOnDisk(root,1422) && TDOnDisk(root,1366);
+    if(uid=="v_s57SqzQsCA12W5zobKGE4EQRj")return TDOnDisk(root,1378) && TDOnDisk(root,1422) && TDOnDisk(root,1366);
+    if(uid=="HO_Zz7870O01sZAlJHzEsEwuXDi")return TDOnDisk(root,1378) && TDOnDisk(root,1422) && TDOnDisk(root,1366);
+    if(uid=="2YGj98HUSuraSUO9Mvkn5WxIIea")return TDOnDisk(root,1655) && TDOnDisk(root,1653);
+    if(uid=="95GEEYvptuvUUeB80veyvItKFkm")return TDOnDisk(root,1551) && TDOnDisk(root,1587);
+    if(uid=="HVJkqdqkiCO6H6R_bDBm86Ndyog")return TDOnDisk(root,1387) && TDOnDisk(root,1390) && TDOnDisk(root,1527) && TDOnDisk(root,1369);
+    if(uid=="IQDPlWiPHbYfoH7LpU7j3qw16hg")return TDOnDisk(root,1637) && TDOnDisk(root,1387) && TDOnDisk(root,1390) && TDOnDisk(root,1369);
+    if(uid=="7X_JzSrO96GImIpjyacthDRymok")return TDOnDisk(root,1369);
+    if(uid=="N7Ex1NP45Q6cBD_NYkfzSf7X0sl")return TDOnDisk(root,1525) && TDOnDisk(root,1393) && TDOnDisk(root,1411);
+    if(uid=="7HP1tdkXl8ZMLGzw3csSkLVCsni")return TDOnDisk(root,1369);
+    if(uid=="GZaxZgUMMRkj7VNnSetTPp4ccTk")return TDOnDisk(root,1546) && TDOnDisk(root,1387) && TDOnDisk(root,1479) && TDOnDisk(root,1390) && TDOnDisk(root,1645) && TDOnDisk(root,1508);
+    if(uid=="Xr_g62st9RYzdspFFBU_upTg3Yh")return TDOnDisk(root,1411) && TDOnDisk(root,1369);
+    if(uid=="I6Po_3kuiSpwoihp30JLERM5B9g")return TDOnDisk(root,1551) && TDOnDisk(root,1369);
+    if(uid=="3SHnlC14e5tS_bA7RWvqawear_e")return TDOnDisk(root,1411) && TDOnDisk(root,1369);
+    if(uid=="sMUGuODgGHV34seWn_kD5EUcs2c")return TDOnDisk(root,1396) && TDOnDisk(root,1371) && TDOnDisk(root,1397) && TDOnDisk(root,1373);
+    if(uid=="rig31CU2M3VKnLPiq1C4I85zPkc")return TDOnDisk(root,1371);
+    if(uid=="AbgK02nTIcpUcsN0JSOxDRPUCGk")return TDOnDisk(root,1613) && TDOnDisk(root,1371) && TDOnDisk(root,1450) && TDOnDisk(root,1373) && TDOnDisk(root,1439);
+    if(uid=="lKGP2Ww2uZpI_xBZH5gyHYYgzX8")return TDOnDisk(root,1380) && TDOnDisk(root,1371) && TDOnDisk(root,1397) && TDOnDisk(root,1581) && TDOnDisk(root,1373);
+    if(uid=="GZ26lCDCvjgBRj6d_ANl4fE5Iqf")return TDOnDisk(root,1380) && TDOnDisk(root,1580) && TDOnDisk(root,1371) && TDOnDisk(root,1548) && TDOnDisk(root,1432) && TDOnDisk(root,1424) && TDOnDisk(root,1383) && TDOnDisk(root,1427) && TDOnDisk(root,1416) && TDOnDisk(root,1520) && TDOnDisk(root,1583);
+    if(uid=="1J_nideio5QbS3MbCVR8_yiDEK4")return TDOnDisk(root,1380) && TDOnDisk(root,1371) && TDOnDisk(root,1424) && TDOnDisk(root,1454) && TDOnDisk(root,1383);
+    if(uid=="LRW7aJL2ZnupWCQfaGKBHCycbFh")return TDOnDisk(root,1380) && TDOnDisk(root,1430) && TDOnDisk(root,1542) && TDOnDisk(root,1432) && TDOnDisk(root,1424) && TDOnDisk(root,1442) && TDOnDisk(root,1454) && TDOnDisk(root,1383) && TDOnDisk(root,1427) && TDOnDisk(root,1416) && TDOnDisk(root,1520);
+    if(uid=="j_YiZs_L0T9BXoIs1hLggtQCff")return TDOnDisk(root,1371);
+    if(uid=="FxN8Yy1CHKMCmrNeGrELTVYJ2Vd")return TDOnDisk(root,1380) && TDOnDisk(root,1371);
+    if(uid=="oqrrUzNlc3S6wz90XIt7qUl9282")return TDOnDisk(root,1380) && TDOnDisk(root,1397) && TDOnDisk(root,1504) && TDOnDisk(root,1373) && TDOnDisk(root,1439);
+    if(uid=="EH4nf8VXv6fAXLdhGYOQz1LM3Tk")return TDOnDisk(root,1355) && TDOnDisk(root,1366) && TDOnDisk(root,1350) && TDOnDisk(root,1408) && TDOnDisk(root,1437) && TDOnDisk(root,1353);
+    if(uid=="FMieDDGOAwpXVisGRaay18HPu70")return TDOnDisk(root,1414) && TDOnDisk(root,1405) && TDOnDisk(root,1555) && TDOnDisk(root,1419) && TDOnDisk(root,1355) && TDOnDisk(root,1361) && TDOnDisk(root,1363);
+    if(uid=="KyAXpFpXuUVDZQncN24VLniyQH0")return TDOnDisk(root,1401) && TDOnDisk(root,1378) && TDOnDisk(root,1422) && TDOnDisk(root,1366);
+    if(uid=="FhcfV_F66ez3v9zTIPJtZz_Qxte")return TDOnDisk(root,1537) && TDOnDisk(root,1561) && TDOnDisk(root,1488) && TDOnDisk(root,1564) && TDOnDisk(root,1422) && TDOnDisk(root,1366);
+    if(uid=="fDUySVC83qgtyKd3tAKbyrUTCyf")return TDOnDisk(root,1540) && TDOnDisk(root,1437);
+    if(uid=="eho1V0npoKPbLZMeqhT20WEXcx0")return TDOnDisk(root,1405) && TDOnDisk(root,1401) && TDOnDisk(root,1355) && TDOnDisk(root,1363) && TDOnDisk(root,1366);
+    if(uid=="FIweya9BFNlLe4QayGvDZZeOJhj")return TDOnDisk(root,1463) && TDOnDisk(root,1518) && TDOnDisk(root,1378) && TDOnDisk(root,1422) && TDOnDisk(root,1366);
+    if(uid=="0nJCC65KDq8wEnu9r488Z4KdZXd")return TDOnDisk(root,1405) && TDOnDisk(root,1355) && TDOnDisk(root,1363) && TDOnDisk(root,1604);
+    if(uid=="MJHMdiyUVC68MNPVV5hwWE6CQX")return TDOnDisk(root,1363) && TDOnDisk(root,1651) && TDOnDisk(root,1657) && TDOnDisk(root,1655) && TDOnDisk(root,1653) && TDOnDisk(root,1463) && TDOnDisk(root,1564) && TDOnDisk(root,1366);
+    if(uid=="ipm7ukiOrMineS1aHIxghCfkDA7")return TDOnDisk(root,1355) && TDOnDisk(root,1363) && TDOnDisk(root,1659) && TDOnDisk(root,1657) && TDOnDisk(root,1655) && TDOnDisk(root,1653) && TDOnDisk(root,1378) && TDOnDisk(root,1366) && TDOnDisk(root,1408) && TDOnDisk(root,1485) && TDOnDisk(root,1437) && TDOnDisk(root,1353);
+    if(uid=="LyfHT_vqdDTeYPHlVeqcK0orbj1")return TDOnDisk(root,1411) && TDOnDisk(root,1369);
+    if(uid=="bmJW8IhHoQiYAwoQW81chlQAr09")return TDOnDisk(root,1369);
+    if(uid=="LsdRidAAMcDiipSpjRw1GuSRkr7")return TDOnDisk(root,1460) && TDOnDisk(root,1393) && TDOnDisk(root,1387) && TDOnDisk(root,1390);
+    if(uid=="dCDzG1quVV66HoXU5kgsWNeML0l")return TDOnDisk(root,1369);
+    if(uid=="F2X_qJtLTsr_Ybk7hSk7Vpt2_p9")return TDOnDisk(root,1411) && TDOnDisk(root,1369);
+    if(uid=="Cj4TJm7Je2zJFxce3VArh35c35f")return TDOnDisk(root,1476) && TDOnDisk(root,1393) && TDOnDisk(root,1553) && TDOnDisk(root,1510);
+    if(uid=="f_6_mQuDIqNeJLAlnIAlC9c45Og")return TDOnDisk(root,1387);
+    if(uid=="uksTK9yxnXdE7aKnwKhJeoxYK7l")return TDOnDisk(root,1369);
+    if(uid=="1SGJVgDg63R4pE3XWKrUsbc96Cb")return TDOnDisk(root,1411) && TDOnDisk(root,1369);
+    if(uid=="Gdpm02uXTvSLhzbA2yAF3MGyrR7")return TDOnDisk(root,1553) && TDOnDisk(root,1510) && TDOnDisk(root,1411) && TDOnDisk(root,1369);
+    if(uid=="tdSLUTsyERwEz5_kF89jZob1dnb")return TDOnDisk(root,1396) && TDOnDisk(root,1371) && TDOnDisk(root,1434);
+    if(uid=="PwqKtpp9AeWdklb2e6n1FHi_Qyf")return TDOnDisk(root,1397) && TDOnDisk(root,1506) && TDOnDisk(root,1373) && TDOnDisk(root,1439);
+    if(uid=="o_yd_otJJyiMXYJ1FTWCbPpVOPm")return TDOnDisk(root,1430) && TDOnDisk(root,1371) && TDOnDisk(root,1416);
+    if(uid=="dZrC7tbSLf_gd9SLuVZlZoHYyKi")return TDOnDisk(root,1548) && TDOnDisk(root,1542) && TDOnDisk(root,1621) && TDOnDisk(root,1424) && TDOnDisk(root,1442) && TDOnDisk(root,1454) && TDOnDisk(root,1466) && TDOnDisk(root,1383) && TDOnDisk(root,1534) && TDOnDisk(root,1416);
+    if(uid=="ub8B4iFEg6u7bXEuXOJQKxkcaVa")return TDOnDisk(root,1633) && TDOnDisk(root,1397) && TDOnDisk(root,1504) && TDOnDisk(root,1373) && TDOnDisk(root,1439);
+    if(uid=="BBJ3GDjzvFRWOaD6lDSN1OfGnv")return TDOnDisk(root,1380) && TDOnDisk(root,1396) && TDOnDisk(root,1371) && TDOnDisk(root,1434);
+    if(uid=="fDgNq0jTJJe_9uOwa3INVr1zGR9")return TDOnDisk(root,1371);
+    if(uid=="VFiGxwPZT__VymNhHvzC7lSKsDc")return TDOnDisk(root,1450) && TDOnDisk(root,1397) && TDOnDisk(root,1373) && TDOnDisk(root,1439) && TDOnDisk(root,1590);
+    if(uid=="CyzK3bS5J6lCY_RvQMORI4DPYvm")return TDOnDisk(root,1380) && TDOnDisk(root,1396) && TDOnDisk(root,1371) && TDOnDisk(root,1434) && TDOnDisk(root,1373);
+    if(uid=="Ouw0TlRpJ7VSBmK1FgQowyVTAab")return TDOnDisk(root,1380) && TDOnDisk(root,1396) && TDOnDisk(root,1371) && TDOnDisk(root,1434) && TDOnDisk(root,1397) && TDOnDisk(root,1597) && TDOnDisk(root,1373) && TDOnDisk(root,1439);
+    return true;
+}
+bool PartTrack(uint n){const string mask="11110111101111011110111101111100000000001111111111111111111011111111110000000000111111111111111111111111111111000000000011111111111111111111111111111100000000001111111111111111111111111111110000000000";return n>0 && n<=mask.Length && mask[n-1]==49;}
+
+void EditorParts(CGameCtnChallenge@ map,const string &in uid,bool warm){
+    if(warm){ChangeParts("");ChangeParts(uid);}
+    if(tdParts.Length==0)return;
+    if(partsUid!=uid || (!warm && !partsActive))throw("Editor has no measured variants");
+    for(uint j=0;j<tdParts.Length;j++){
+        auto p=tdParts[j];
+        uint a=0,g=0;
+        for(uint i=0;i<map.Blocks.Length;i++){
+            auto b=map.Blocks[i];
+            if(b is null || b.BlockInfo is null || string(b.BlockInfo.IdName)!=p.id)continue;
+            if(b.BlockInfoVariantIndex!=0 || (!warm && (b.MobilIndex!=0 || b.MobilVariantIndex!=0)))throw("Unexpected editor variant "+p.id);
+            if(p.host !is null && b.BlockInfo !is p.host)throw("Different editor block "+p.id);
+            if(warm){
+                if(!KeepPart(b,p.id))throw("Editor source "+p.id);
+            }else{
+                if(b.IsGround){
+                    if(p.host.VariantBaseGround !is p.donor.VariantBaseGround || b.BlockUnitsE.Length!=p.groundNew)throw("Editor ground "+p.id);
+                }else{
+                    if(p.host.VariantBaseAir !is p.donor.VariantBaseAir || b.BlockUnitsE.Length!=p.airNew)throw("Editor air "+p.id);
+                }
+            }
+            if(b.IsGround)g++;else a++;
+        }
+        if(p.air!=a || p.ground!=g)throw("Editor count "+p.id+" "+a+"/"+p.air+" "+g+"/"+p.ground);
+    }
+    print("Turbo editor verified "+uid+" types="+tdParts.Length+" warm="+warm);
+}
+void RestoreParts(){
+    for(uint j=0;j<tdParts.Length;j++){
+        auto p=tdParts[j];
+        if(p.host is null || p.donor is null)continue;
+        if(p.grassSlot !is null && p.grassOriginal !is null && p.grassSlot.Mobils00.Length==1 &&
+            p.grassSlot.Mobils00[0] is p.grassTurbo)@p.grassSlot.Mobils00[0]=p.grassOriginal;
+        @p.grassSlot=null;@p.grassOriginal=null;@p.grassTurbo=null;
+        if(p.cliffBefore !is null && p.host.VariantBaseGround.Mobils00.Length==1 &&
+            p.host.VariantBaseGround.Mobils00[0] is p.cliffModel)@p.host.VariantBaseGround.Mobils00[0]=p.cliffBefore;
+        @p.cliffBefore=null;@p.cliffModel=null;
+        if(p.air>0 && p.origAir !is null && p.host.VariantBaseAir is p.donor.VariantBaseAir)@p.host.VariantBaseAir=p.origAir;
+        if(p.ground>0 && p.origGround !is null && p.host.VariantBaseGround is p.donor.VariantBaseGround)@p.host.VariantBaseGround=p.origGround;
+        @p.donor=null;@p.origAir=null;@p.origGround=null;
+    }
+    if(partsActive)print("Turbo blocks restored "+partsUid);
+    partsEntered=false;partsActive=false;
+}
+void ChangeParts(const string &in uid){
+    if(uid==partsUid)return;
+    RestoreParts();
+    tdParts.Resize(0);partsEnv="";partsUid=uid;
+    if(uid!="")TDPlan(uid);
+}
+bool PartsCold(const string &in uid){
+    ChangeParts(uid);
+    for(uint j=0;j<tdParts.Length;j++){
+        auto p=tdParts[j];
+        if(p.host is null || string(p.host.IdName)!=p.id)return true;
+    }
+    return false;
+}
+bool KeepPart(CGameCtnBlock@ b,const string &in name){
+    for(uint j=0;j<tdParts.Length;j++){
+        auto p=tdParts[j];
+        if(name!=p.id || (b.BlockInfoVariantIndex==0 ? (b.IsGround?p.ground:p.air) : (b.BlockInfoVariantIndex==1 && b.IsGround?p.grass:0))==0)continue;
+        auto f=GetFidFromNod(b.BlockInfo);
+        if(f is null || !GateTriggerName(Fids::GetFullPath(f).Replace("\\","/").ToLower(),p.source.ToLower()))return false;
+        if(uint(b.BlockInfo.EdWaypointType)!=p.tag)return false;
+        @p.host=b.BlockInfo;
+        return true;
+    }
+    return false;
+}
+void TDRefresh(const string &in directory,const string &in sample){
+    if(Fids::GetGame(directory+sample) !is null)return;
+    auto parent=Fids::GetGameFolder(directory);
+    if(parent !is null)Fids::UpdateTree(parent,false);
+}
+void IndexParts(){
+    if(partsEnv=="")return;
+    string root="GameData/"+partsEnv+"/Media/";
+    auto sub=Fids::GetGameFolder(root+"TD621/");
+    if(sub is null){
+        auto parent=Fids::GetGameFolder(root);
+        if(parent !is null)Fids::UpdateTree(parent,false);
+        @sub=Fids::GetGameFolder(root+"TD621/");
+        if(sub !is null)Fids::UpdateTree(sub,true);
+    }
+    TDRefresh("GameData/CommonTMCE/Media/Texture/Image/","TurboGrid_D.dds");
+    TDRefresh("GameData/CommonTMCE/Media/Texture/","TurboGrid_D.Texture.gbx");
+    TDRefresh("GameData/CommonTMCE/Media/Material/","TurboGrid.Material.Gbx");
+    if(partsEnv=="Lagoon"){
+        TDRefresh("GameData/LagoonCE/Media/Texture/Image/","RaceArch_D.dds");
+        TDRefresh("GameData/LagoonCE/Media/Texture/","RaceArch_D.Texture.gbx");
+        TDRefresh("GameData/LagoonCE/Media/Material/","RaceArch.Material.Gbx");
+    }
+    if(partsEnv=="Canyon")TDRefresh("GameData/Canyon/GameCtnBlockInfo/GameCtnBlockInfoClip/","ArenaTurboFreeClipTank.EDClip.Gbx");
+    if(partsEnv=="Canyon")TDRefresh("GameData/Canyon/Media/TD621/","Cliff12RoadHighTurbo.EDClassic.Gbx");
+}
+// Only a mesh is transferred. Keep the original grid, side clips and environment
+// modifiers on both cliff variants. Never use the carrier as a placed block.
+bool CliffIdentity(CGameCtnBlockInfoMobil@ m){
+    return m !is null && m.SolidFid !is null && AtHeight(m.GeomTranslation,vec3(0,0,0)) &&
+        AtHeight(m.GeomRotation,vec3(0,0,0)) && m.DynaLinks.Length==0;
+}
+bool CliffBase(CGameCtnBlockInfoVariantGround@ v){
+    return v !is null && v.Mobils00.Length==1 && v.WaypointTriggerSolid is null &&
+        v.BlockUnitInfos.Length==13 && uint(v.CardinalDir)==0 && CliffIdentity(cast<CGameCtnBlockInfoMobil>(v.Mobils00[0]));
+}
+void PrepareCliff(TDPart@ p,const string &in root){
+    if(partsEnv!="Canyon" || p.tag!=3 || p.air>0 || !p.id.StartsWith("Cliff12Road") || p.index<1 ||
+       entries[p.index-1].path!=p.mesh || !Same(root+"GameData/"+p.mesh,entries[p.index-1]))throw("Cliff model "+p.id);
+    auto entry=entries[p.index];
+    @p.donor=MagnetFile(entry.path,"ArenaTurbo1");
+    if(p.donor is null)@p.donor=MagnetFile(entry.path,p.id);
+    if(p.donor is null || p.donor is p.host || uint(p.donor.EdWaypointType)!=3 || p.donor.VariantBaseGround is null ||
+        p.donor.VariantBaseGround.Mobils00.Length!=1)throw("Cliff loader "+p.id);
+    auto model=cast<CGameCtnBlockInfoMobil>(p.donor.VariantBaseGround.Mobils00[0]);
+    if(!CliffIdentity(model) || !CliffBase(p.host.VariantBaseGround))throw("Cliff base "+p.id);
+    if(p.grass>0){
+        if(p.host.AdditionalVariantsGround.Length!=1 || !CliffBase(p.host.AdditionalVariantsGround[0]))throw("Cliff alternate "+p.id);
+        @p.grassSlot=p.host.AdditionalVariantsGround[0];
+        @p.grassOriginal=p.grassSlot.Mobils00[0];
+        @p.grassTurbo=model;
+    }
+    if(p.ground>0)@p.cliffBefore=p.host.VariantBaseGround.Mobils00[0];
+    @p.cliffModel=model;
+}
+bool PartPair(CGameCtnBlockInfoVariant@ oldV,CGameCtnBlockInfoVariant@ newV,uint oldCount,uint newCount,uint oldModels=1,bool start=false){
+    if(oldV is null || newV is null || oldV is newV ||
+        oldV.BlockUnitInfos.Length!=oldCount || newV.BlockUnitInfos.Length!=newCount ||
+        oldV.CardinalDir!=newV.CardinalDir || oldV.Mobils00.Length!=oldModels || newV.Mobils00.Length!=1 ||
+        (start ? (oldV.WaypointTriggerSolid !is null || newV.WaypointTriggerSolid is null) :
+            ((oldV.WaypointTriggerSolid is null)!=(newV.WaypointTriggerSolid is null))))return false;
+    auto m=cast<CGameCtnBlockInfoMobil>(newV.Mobils00[0]);
+    return m !is null && m.SolidFid !is null;
+}
+bool PartOwns(const string &in name){
+    if(!partsActive)return false;
+    for(uint j=0;j<tdParts.Length;j++)if(tdParts[j].id==name)return true;
+    return false;
+}
+bool BeginParts(const string &in uid){
+    ChangeParts(uid);
+    if(tdParts.Length==0)return true;
+    if(partsActive)return false;
+    string root=Folder(IO::FromAppFolder(""));
+    if(root=="")return false;
+    try{
+        IndexParts();
+        for(uint j=0;j<tdParts.Length;j++){
+            auto p=tdParts[j];
+            p.airFound=0;p.groundFound=0;p.grassFound=0;
+            if(p.host is null || string(p.host.IdName)!=p.id)throw("Missing map copy "+p.id);
+            auto entry=entries[p.index];
+            if(!Same(root+"GameData/"+entry.path,entry))throw("Missing original "+p.id);
+            if(p.mesh!=""){
+                try{PrepareCliff(p,root);}catch{print("Skipping "+p.id+" "+getExceptionInfo());}
+                continue;
+            }
+            @p.donor=MagnetFile(entry.path,p.id);
+            if(p.donor is null || p.donor is p.host || uint(p.donor.EdWaypointType)!=p.tag)throw("Definition "+p.id);
+            if(p.air>0){
+                @p.origAir=p.host.VariantBaseAir;
+                if(!PartPair(p.origAir,p.donor.VariantBaseAir,p.airOld,p.airNew))throw("Air variant "+p.id);
+            }
+            if(p.ground>0){
+                @p.origGround=p.host.VariantBaseGround;
+                bool start=partsEnv=="Lagoon" && p.id=="FreeWayStart" && p.tag==0;
+                if(!PartPair(p.origGround,p.donor.VariantBaseGround,p.groundOld,p.groundNew,p.id=="Road2WayTurbo" ? 2 : 1,start))throw("Ground variant "+p.id);
+            }
+            if(p.grass>0){
+                if(partsEnv!="Valley" || p.host.AdditionalVariantsGround.Length!=1 || p.donor.AdditionalVariantsGround.Length!=1)throw("Forest variant "+p.id);
+                @p.grassSlot=p.host.AdditionalVariantsGround[0];
+                auto source=p.donor.AdditionalVariantsGround[0];
+                uint cells=p.id=="RoadForestLargeCheckpoint"?3:2;
+                if(!PartPair(p.grassSlot,source,cells,cells))throw("Grass geometry "+p.id);
+                @p.grassOriginal=p.grassSlot.Mobils00[0];
+                @p.grassTurbo=source.Mobils00[0];
+                if(p.grassOriginal is null)throw("Missing grass model "+p.id);
+            }
+        }
+        partsAt=Time::Now;partsActive=true;
+        for(uint j=0;j<tdParts.Length;j++){
+            auto p=tdParts[j];
+            if(p.mesh!=""){
+                if(p.cliffModel is null)continue;
+                if(p.ground>0)@p.host.VariantBaseGround.Mobils00[0]=p.cliffModel;
+                if(p.grass>0)@p.grassSlot.Mobils00[0]=p.cliffModel;
+                continue;
+            }
+            if(p.air>0)@p.host.VariantBaseAir=p.donor.VariantBaseAir;
+            if(p.ground>0)@p.host.VariantBaseGround=p.donor.VariantBaseGround;
+            if(p.grass>0)@p.grassSlot.Mobils00[0]=p.grassTurbo;
+        }
+        print("Turbo blocks prepared "+tdParts.Length+" for "+uid);
+        return true;
+    }catch{print("Turbo blocks unavailable "+getExceptionInfo());RestoreParts();}
+    return false;
+}
+void TickParts(CGameManiaPlanet@ app){
+    if(app is null || !InTurbo(app) || app.EditorBase !is null){ChangeParts("");return;}
+    if(!partsActive)return;
+    if(app.CurrentPlayground is null || app.RootMap is null || app.RootMap.MapInfo is null){
+        if(partsEntered || Time::Now-partsAt>60000 || (!app.Operation_InProgress && Time::Now-partsAt>5000))RestoreParts();
+        return;
+    }
+    if(app.RootMap.MapInfo.MapUid!=partsUid){ChangeParts("");return;}
+    if(partsEntered || app.Operation_InProgress || app.CurrentPlayground.Interface is null || app.RootMap.Blocks.Length==0)return;
+    partsEntered=true;
+    uint ok=0,total=0;
+    for(uint j=0;j<tdParts.Length;j++){
+        auto p=tdParts[j];total+=p.air+p.ground+p.grass;
+        for(uint i=0;i<app.RootMap.Blocks.Length;i++){
+            auto b=app.RootMap.Blocks[i];
+            if(b is null || b.BlockInfo !is p.host || b.MobilVariantIndex!=0 || b.MobilIndex!=0)continue;
+            if(p.mesh!=""){
+                if(!b.IsGround || p.cliffModel is null || p.cliffModel.SolidCache is null || b.BlockUnitsE.Length!=13)continue;
+                if(b.BlockInfoVariantIndex==0 && p.ground>0 && p.host.VariantBaseGround.Mobils00[0] is p.cliffModel)p.groundFound++;
+                if(b.BlockInfoVariantIndex==1 && p.grass>0 && p.grassSlot.Mobils00[0] is p.cliffModel)p.grassFound++;
+                continue;
+            }
+            if(b.BlockInfoVariantIndex!=0){
+                if(b.BlockInfoVariantIndex==1 && b.IsGround && p.grass>0 && p.grassSlot.Mobils00[0] is p.grassTurbo &&
+                    p.grassSlot.BlockUnitInfos.Length==b.BlockUnitsE.Length && cast<CGameCtnBlockInfoMobil>(p.grassTurbo).SolidCache !is null)p.grassFound++;
+                continue;
+            }
+            CGameCtnBlockInfoVariant@ v;
+            if(!b.IsGround && p.air>0 && p.host.VariantBaseAir is p.donor.VariantBaseAir)@v=p.host.VariantBaseAir;
+            if(b.IsGround && p.ground>0 && p.host.VariantBaseGround is p.donor.VariantBaseGround)@v=p.host.VariantBaseGround;
+            if(v is null || v.BlockUnitInfos.Length!=b.BlockUnitsE.Length || v.Mobils00.Length!=1)continue;
+            auto m=cast<CGameCtnBlockInfoMobil>(v.Mobils00[0]);
+            if(m is null || m.SolidCache is null)continue;
+            if(b.IsGround)p.groundFound++;else p.airFound++;
+        }
+        if(p.air==p.airFound && p.ground==p.groundFound && p.grassFound==p.grass)ok+=p.air+p.ground+p.grass;
+        print("Turbo block "+p.id+" air "+p.airFound+"/"+p.air+" ground "+p.groundFound+"/"+p.ground+(p.mesh==""?" grass ":" alternate ")+p.grassFound+"/"+p.grass);
+    }
+    print("Turbo block placements "+ok+"/"+total+" "+partsUid);
+}
+#endif
+
+#if MP4
+// For these five measured grass overlaps only, make the checkpoint a normal
+// ground block. Keep the original UID, geometry, times and lighting.
+class ForestCheck {
+    uint number, size, offset, reference, cell, flags;
+    string uid, file, pin;
+    ForestCheck(uint n, const string &in id, uint bytes, uint pos, uint refWord, uint coords, uint bits, const string &in hash) {
+        number=n; uid=id; size=bytes; offset=pos; reference=refWord; cell=coords; flags=bits; pin=hash;
+        file="TNSRoad622-"+Digits(n)+".Map.Gbx";
+    }
+    bool Matches(const string &in id,const string &in source){
+        return uid==id && source==OfficialFile(number);
+    }
+    bool Pending(){
+        return boardPlay && selected==number && Matches(pendingUid,pending);
+    }
+    void Prepare(CGameManiaPlanet@ app,bool requireSelection=true){
+        if(!Ready(app) || !InTurbo(app) || (requireSelection && !Pending()))throw("Selection changed");
+        string dest=ShadePath(file);
+        if(IO::FileExists(dest)){
+            if(ShadeHash(dest)!=pin)throw("Different file already exists");
+            return;
+        }
+        // ShadeOriginal verifies the entire original against the campaign index.
+        string source=ShadeOriginal(app,number);
+        TnsLight map;
+        map.load(source,4);
+        // Check the block reference (last four name bytes for an inline ID),
+        // direction + coordinates and complete flag word before clearing one bit.
+        if(map.data.Length!=size || offset<map.body+4 || offset+8>map.first ||
+           map.word(offset-4)!=reference || map.word(offset)!=cell ||
+           map.word(offset+4)!=flags || (flags & 0x10000000)==0)
+            throw("Unexpected forest checkpoint");
+        map.data[offset+7]=uint8(map.data[offset+7] & 0xef);
+        auto output=map.merge(map);
+        if(Fingerprint(output,output.GetSize())!=pin)throw("Checkpoint cache mismatch");
+        if(!Ready(app) || !InTurbo(app) || (requireSelection && !Pending()))throw("Selection changed");
+        string tmp=dest+".td-part";
+        if(IO::FileExists(dest) || IO::FolderExists(dest) || IO::FileExists(tmp) || IO::FolderExists(tmp))throw("File conflict");
+        ShadeWrite(tmp,output);
+        if(ShadeHash(tmp)!=pin || IO::FileExists(dest) || IO::FolderExists(dest))throw("Staging mismatch");
+        IO::Move(tmp,dest);
+        if(ShadeHash(dest)!=pin)throw("Cache verification failed");
+        print("Verified forest checkpoint "+Digits(number));
+    }
+}
+array<ForestCheck@> forestChecks;
+void InitForestChecks(){
+    if(forestChecks.Length!=0)return;
+    forestChecks.InsertLast(ForestCheck(91,"pi6_xX462vMw9fgGYh2wL3W1_39",875784,77861,1073741884,570889475,271618048,"82a29d7047f2e04aecdd9b860ca04eb98c72c2c22943e9e176ddb25913108416"));
+    forestChecks.InsertLast(ForestCheck(131,"95GEEYvptuvUUeB80veyvItKFkm",911866,105810,1073741869,336076032,271749120,"c1ac0453ee66eebde7ff0cd8fd890ce10c16e24c6c80cd6ad1f2d6ca759bdfab"));
+    forestChecks.InsertLast(ForestCheck(132,"HVJkqdqkiCO6H6R_bDBm86Ndyog",769448,74956,1852138866,336929024,271618048,"ad1a7f46cf42e1b569b3bca40dd73f75bf054edcdf19158a9a9f0f7adba641e5"));
+    forestChecks.InsertLast(ForestCheck(133,"IQDPlWiPHbYfoH7LpU7j3qw16hg",904665,72306,1073741885,437061633,271749120,"fc9991450232b98c113d6e59fe6185605919be9e065e242061a49b65f99331d2"));
+    forestChecks.InsertLast(ForestCheck(179,"1SGJVgDg63R4pE3XWKrUsbc96Cb",766928,81163,1073741843,253043971,271749120,"907f288b60103e12b3f5371f15dbf28be120a6a5eee74c9953e70de9bd96e9df"));
+}
+// A light patch for these tracks is based on the corrected terrain, even
+// when preloading the full campaign with a different track selected.
+ForestCheck@ ForestFor(uint n){
+    for(uint i=0;i<forestChecks.Length;i++)if(forestChecks[i].number==n)return forestChecks[i];
+    return null;
+}
+bool ForestTrack(uint n){return ForestFor(n) !is null;}
+string LightingSource(CGameManiaPlanet@ app,uint n){
+    auto item=ForestFor(n);
+    if(item is null)return ShadeOriginal(app,n);
+    if(n==0 || n>shadeJobs.Length || shadeJobs[n-1].uid!=item.uid)throw("Unknown checkpoint map");
+    item.Prepare(app,false);
+    return ShadePath(item.file);
+}
+ForestCheck@ forestQueued;
+uint forestAttempted=0;
+void MakeForestCheck(){
+    auto item=forestQueued;
+    if(item is null)return;
+    try{item.Prepare(cast<CGameManiaPlanet>(GetApp()));}
+    catch{print("Using original "+Digits(item.number)+" | "+getExceptionInfo());}
+    forestAttempted=item.number;
+    @forestQueued=null;
+}
+bool AwaitForestCheck(){
+    if(forestQueued !is null || fetchingTrack)return true;
+    uint tried=forestAttempted;
+    forestAttempted=0;
+    if(!boardPlay || selected==tried)return false;
+    for(uint i=0;i<forestChecks.Length;i++){
+        auto item=forestChecks[i];
+        if(!item.Pending())continue;
+        @forestQueued=item;
+        startnew(MakeForestCheck);
+        return true;
+    }
+    return false;
+}
+string RaceSource(const string &in file,const string &in uid,bool lit){
+    for(uint i=0;i<forestChecks.Length;i++){
+        auto item=forestChecks[i];
+        if(!item.Matches(uid,file))continue;
+        if(lit && useShadows && ShadeDone(item.number)){
+            print("Verified lighting "+ShadeName(item.number));
+            return ShadeName(item.number);
+        }
+        if(ShadeHash(ShadePath(item.file))==item.pin){
+            print("Playing "+Digits(item.number)+" with forest checkpoint on ground");
+            return item.file;
+        }
+        return file;
+    }
+    return lit?ShadeRoute(file,uid):file;
+}
+void RemoveForestChecks(){
+    for(uint i=0;i<forestChecks.Length;i++){
+        auto item=forestChecks[i];
+        string p=ShadePath(item.file);
+        if(ShadeHash(p)==item.pin)IO::Delete(p);
+    }
 }
 #endif
 
