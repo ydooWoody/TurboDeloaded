@@ -1185,6 +1185,15 @@ void LoadInputs() {
     InputFile("T","LagoonCE/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkLoopOutStart.EDClassic.Gbx",19696,"dedaf29e62de43360574bb3e2120561096b0b963403e649cf85a989a08e80829");
     InputFile("T","LagoonCE/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkLoopOutEnd.EDClassic.Gbx",19501,"e897a585c162141d89a73d19a6b07900ce7b0ecb3d8c273949774f72fd330516");
     InputFile("T","LagoonCE/GameCtnBlockInfo/GameCtnBlockInfoClassic/RoadThemeParkFlip-FreeWheeling.EDClassic.Gbx",18463,"79e8b5580a8537ae38428b5085bec969a4aa9a57bfe8b76c5cab043117a0863d");
+    InputFile("T","StadiumCE/ConstructionBlockInfo/ConstructionBlockInfoClassic/StadiumRoadMainFW.TMEDClassic.Gbx",18843,"fae07a412e03206900eb8cccbefcacc6ac1d9d8864a9950f3659e48351db696f");
+    InputFile("T","StadiumCE/Media/Solid/Road/Main/FreeWheeling/Air.Solid.Gbx",227339,"f23de60ed000144f194fb0ca5109ebb48f6395d6c88ad143306c602ba9747c8e");
+    InputFile("T","StadiumCE/Media/Solid/Road/Main/FreeWheeling/Ground.Solid.Gbx",268902,"9a7e8b7a069192b1e5f8f8a9dd16649b24a9177e20ef5a19f1c3f9927a4ca330");
+    InputFile("T","StadiumCE/ConstructionBlockInfo/ConstructionBlockInfoClassic/StadiumRoadMainFWSlope.EDClassic.Gbx",19331,"d464f3aafef9f5ac7c68c4319df13cfa0f3f7f8aacd0a35a67027e235ca1b5ae");
+    InputFile("T","StadiumCE/Media/Solid/Road/Main/FreeWheeling/SlopeAir.Solid.Gbx",248669,"907d71970a1f1dcb93bb7b253cbee50e1d3c0fc258161f1c88e8ac2740ad10ef");
+    InputFile("T","StadiumCE/Media/Solid/Road/Main/FreeWheeling/SlopeGround.Solid.Gbx",339545,"41a33696037d3ff1bc3176a18f47a7274524d29f5ce2c4715e39d3d50634d79c");
+    InputFile("T","StadiumCE/ConstructionBlockInfo/ConstructionBlockInfoClassic/StadiumRoadMainFWTilt.EDClassic.Gbx",19391,"020213941cf4423d66deb22f12a2932b5111a960d7b2faddf6bd7a2024db812e");
+    InputFile("T","StadiumCE/Media/Solid/Road/Main/FreeWheeling/TiltAir.Solid.Gbx",248589,"8fffcaaf6991fba88492a73639e7d9ae68759a80598492ccd74f06b5dd929bdf");
+    InputFile("T","StadiumCE/Media/Solid/Road/Main/FreeWheeling/TiltGround.Solid.Gbx",330273,"8ab292057746db2ca50e0ac39963b2fdc22c65fd09f11af03d93945a39509f7b");
 }
 #if MP4
 void LoadRecipesPart0() {
@@ -2492,5 +2501,14 @@ void LoadRecipes() {
     Rule(1275,1017,19696,"dedaf29e62de43360574bb3e2120561096b0b963403e649cf85a989a08e80829","");
     Rule(1276,1018,19501,"e897a585c162141d89a73d19a6b07900ce7b0ecb3d8c273949774f72fd330516","");
     Rule(1277,1019,18461,"2ef6dea58a6118b462460fef11741e1a3061dc56c59a47d9eeaf6334de8cd2d0","c0,16649|sLagoon|c16661,1802");
+    Rule(1278,1020,18837,"87d459e45b7999414080f3ae1a84526e50db2a9b7073009572fd3012f8b3684c","c0,16568|sStadium|c16582,43|sStadium|c16638,152|sTDFreewheel|c16806,2037");
+    Rule(1279,1021,227339,"f23de60ed000144f194fb0ca5109ebb48f6395d6c88ad143306c602ba9747c8e","");
+    Rule(1280,1022,268902,"9a7e8b7a069192b1e5f8f8a9dd16649b24a9177e20ef5a19f1c3f9927a4ca330","");
+    Rule(1281,1023,19325,"d6687f022d8ca86aa32362f4099b88a6eb19b13aa267496c0d77c4b73659abde","c0,16575|sStadium|c16589,43|sStadium|c16645,152|sTDFreewheel|c16813,2518");
+    Rule(1282,1024,248669,"907d71970a1f1dcb93bb7b253cbee50e1d3c0fc258161f1c88e8ac2740ad10ef","");
+    Rule(1283,1025,339545,"41a33696037d3ff1bc3176a18f47a7274524d29f5ce2c4715e39d3d50634d79c","");
+    Rule(1284,1026,19385,"b513fb8f1cc0adc0d27d69373d022c8b02bfe8149dc48fb9a8e524efb29c2bb5","c0,16576|sStadium|c16590,43|sStadium|c16646,152|sTDFreewheel|c16814,2577");
+    Rule(1285,1027,248589,"8fffcaaf6991fba88492a73639e7d9ae68759a80598492ccd74f06b5dd929bdf","");
+    Rule(1286,1028,330273,"8ab292057746db2ca50e0ac39963b2fdc22c65fd09f11af03d93945a39509f7b","");
 }
 #endif

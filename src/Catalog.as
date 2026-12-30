@@ -1579,5 +1579,14 @@ void Catalog() {
     Resource("Lagoon/Media/TNSMagnet/RoadThemeParkLoopOutStart.EDClassic.Gbx","",19696,"dedaf29e62de43360574bb3e2120561096b0b963403e649cf85a989a08e80829",0);
     Resource("Lagoon/Media/TNSMagnet/RoadThemeParkLoopOutEnd.EDClassic.Gbx","",19501,"e897a585c162141d89a73d19a6b07900ce7b0ecb3d8c273949774f72fd330516",0);
     Resource("Lagoon/Media/TNSMagnet/RoadThemeParkFlip-FreeWheeling.EDClassic.Gbx","",18461,"2ef6dea58a6118b462460fef11741e1a3061dc56c59a47d9eeaf6334de8cd2d0",0);
+    Resource("Stadium/Media/TDFreewheel/StadiumRoadMainFW.TMEDClassic.Gbx","",18837,"87d459e45b7999414080f3ae1a84526e50db2a9b7073009572fd3012f8b3684c",0);
+    Resource("Stadium/Media/Solid/Road/Main/TDFreewheel/Air.Solid.Gbx","",227339,"f23de60ed000144f194fb0ca5109ebb48f6395d6c88ad143306c602ba9747c8e",0);
+    Resource("Stadium/Media/Solid/Road/Main/TDFreewheel/Ground.Solid.Gbx","",268902,"9a7e8b7a069192b1e5f8f8a9dd16649b24a9177e20ef5a19f1c3f9927a4ca330",0);
+    Resource("Stadium/Media/TDFreewheel/StadiumRoadMainFWSlope.EDClassic.Gbx","",19325,"d6687f022d8ca86aa32362f4099b88a6eb19b13aa267496c0d77c4b73659abde",0);
+    Resource("Stadium/Media/Solid/Road/Main/TDFreewheel/SlopeAir.Solid.Gbx","",248669,"907d71970a1f1dcb93bb7b253cbee50e1d3c0fc258161f1c88e8ac2740ad10ef",0);
+    Resource("Stadium/Media/Solid/Road/Main/TDFreewheel/SlopeGround.Solid.Gbx","",339545,"41a33696037d3ff1bc3176a18f47a7274524d29f5ce2c4715e39d3d50634d79c",0);
+    Resource("Stadium/Media/TDFreewheel/StadiumRoadMainFWTilt.EDClassic.Gbx","",19385,"b513fb8f1cc0adc0d27d69373d022c8b02bfe8149dc48fb9a8e524efb29c2bb5",0);
+    Resource("Stadium/Media/Solid/Road/Main/TDFreewheel/TiltAir.Solid.Gbx","",248589,"8fffcaaf6991fba88492a73639e7d9ae68759a80598492ccd74f06b5dd929bdf",0);
+    Resource("Stadium/Media/Solid/Road/Main/TDFreewheel/TiltGround.Solid.Gbx","",330273,"8ab292057746db2ca50e0ac39963b2fdc22c65fd09f11af03d93945a39509f7b",0);
 }
 #endif

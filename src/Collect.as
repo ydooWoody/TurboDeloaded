@@ -34,8 +34,12 @@ bool RequestNamed(NamedInput@ spec) {
     if (fid is null) return false;
     if (spec.host=="M") {
         if (!key.StartsWith("Collections/")) return false;
+#if MP4
         // An unmounted placeholder points to itself. Wait for a real pack.
         if (fid.ByteSize==0 && (fid.Container is null || !string(fid.Container.FileName).ToLower().EndsWith(".pak"))) return false;
+#else
+        return false;
+#endif
     } else if (fid.ByteSize==0 && spec.size>=1024) return false;
     string actual=Fids::GetFullPath(fid).Replace("\\","/");
     if (actual.ToLower()!=expected.ToLower() || !actual.EndsWith("/"+string(fid.FileName))) return false;
@@ -44,7 +48,7 @@ bool RequestNamed(NamedInput@ spec) {
 
 #if TURBO
 bool collecting=false, stopRequested=false, showCollection=false, runRequested=false;
-uint verifiedCount=0;
+uint verifiedCount=0, requiredFiles=0;
 string resultText="Waiting for Turbo's menu.";
 string requestFile, readyFile;
 bool TurboIdle() {
@@ -82,7 +86,7 @@ void LoadParents(const string &in suffix, uint limit, const string &in label) {
         }
         auto model=Fids::Preload(fid);
         if (model !is null) held.InsertLast(model);
-        resultText=label+"   "+held.Length+" loaded   |   "+verifiedCount+" / 1016 verified";
+        resultText=label+"   "+held.Length+" loaded   |   "+verifiedCount+" / "+requiredFiles+" verified";
         sleep(35);
     }
     print(label+" loaded "+held.Length);
@@ -103,7 +107,7 @@ void VerifyPass(bool extract) {
             spec.verified=true;
             verifiedCount++;
         }
-        resultText=(extract ? "Collecting" : "Checking saved files")+"   "+verifiedCount+" / 1016 verified";
+        resultText=(extract ? "Collecting" : "Checking saved files")+"   "+verifiedCount+" / "+requiredFiles+" verified";
         if (file!="" || i%16==0) yield();
     }
 }
@@ -111,12 +115,13 @@ void CollectMounted() {
     verifiedCount=0;
     for (uint i=0; i<inputs.Length; i++) inputs[i].verified=false;
     VerifyPass(false);
-    if (!stopRequested && verifiedCount<1016) LoadParents(".edclassic.gbx",128,"Loading blocks");
-    if (!stopRequested && verifiedCount<1016) LoadParents(".solid.gbx",8192,"Loading models");
-    if (!stopRequested && verifiedCount<1016) { sleep(500); VerifyPass(false); }
-    resultText="Verified "+verifiedCount+" / 1016";
+    if (!stopRequested && verifiedCount<requiredFiles) LoadParents(".tmedclassic.gbx",128,"Loading road blocks");
+    if (!stopRequested && verifiedCount<requiredFiles) LoadParents(".edclassic.gbx",128,"Loading blocks");
+    if (!stopRequested && verifiedCount<requiredFiles) LoadParents(".solid.gbx",8192,"Loading models");
+    if (!stopRequested && verifiedCount<requiredFiles) { sleep(500); VerifyPass(false); }
+    resultText="Verified "+verifiedCount+" / "+requiredFiles;
     if (stopRequested) resultText+=". Paused. Resume here when ready.";
-    else if (verifiedCount==1016) {
+    else if (verifiedCount==requiredFiles) {
         if (IO::FileExists(requestFile) && !IO::FileExists(readyFile)) IO::Move(requestFile,readyFile);
         resultText+=". Close Turbo and return to MP4 stations to finish setup.";
     } else {
@@ -142,6 +147,7 @@ void Main() {
     }
     deloadedActive=true;
     LoadInputs();
+    for (uint i=0;i<inputs.Length;i++) if (inputs[i].host=="T") requiredFiles++;
     requestFile=IO::FromDataFolder("TurboDeloaded-615.request");
     readyFile=IO::FromDataFolder("TurboDeloaded-615.ready");
     while (true) {
@@ -170,14 +176,14 @@ void Render() {
     if (UI::Begin("TurboDeloaded | Setup",showCollection)) {
         UI::TextWrapped(resultText);
         if (collecting && UI::Button("Pause")) stopRequested=true;
-        if (!collecting && verifiedCount<1016 && UI::Button("Resume")) runRequested=true;
+        if (!collecting && verifiedCount<requiredFiles && UI::Button("Resume")) runRequested=true;
     }
     UI::End();
 }
 void RenderMenu() {
     if (deloadedActive && TurboIdle() && UI::MenuItem("TurboDeloaded | Setup")) {
         showCollection=true;
-        if (!collecting && verifiedCount<1016) runRequested=true;
+        if (!collecting && verifiedCount<requiredFiles) runRequested=true;
     }
 }
 #endif

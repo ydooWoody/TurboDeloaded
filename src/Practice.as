@@ -41,6 +41,7 @@ void Update(float dt) {
     if(!deloadedActive || shading)return;
     auto app = cast<CGameManiaPlanet>(GetApp());
     try { ObserveCopies(app); } catch { CancelWarm();print(getExceptionInfo()); }
+    try { TickRoads(app); } catch { RestoreRoads(); }
     try { TickMagnets(app); } catch { CancelWarm(); RestoreMagnets(); }
     try { GateTick(app); } catch { ResetGates(); }
     try { TourWatch(app); } catch { tourArmed=false; }
@@ -78,9 +79,10 @@ void Update(float dt) {
         if(grid){TrackLaunch(uid);soloMap=uid;soloNo=selected;}
         string mode=lagoonReady && useLagoon ? lagoonMode : "";
         print("Turbo solo mode "+mode);
-        if(grid && mode!=""){PlanCopies(uid,file,pendingGroup);if(warmUid==""){BeginGates(uid);BeginMagnets(uid);}}
+        if(grid && (mode!="" || RoadCounts(uid)!="")){PlanCopies(uid,file,pendingGroup);if(mode!="" && warmUid==""){BeginGates(uid);BeginMagnets(uid);}}
+        if(warmUid=="")BeginRoads(uid);
         try { app.ManiaTitleControlScriptAPI.PlayMap(grid && mode!="" ? ShadeRoute(file,uid) : file,mode,""); }
-        catch { RestoreMagnets(); ResetGates(); EndRaceUI(); print("Launch failed "+getExceptionInfo()); }
+        catch { RestoreRoads(); RestoreMagnets(); ResetGates(); EndRaceUI(); print("Launch failed "+getExceptionInfo()); }
         return;
     }
 }
@@ -137,10 +139,12 @@ void ClearBoard(){
     boardPressed=boardAction=0;
     boardDirty=true;
 }
-void OnDestroyed(){ReleaseSTM();ShadeRestore();RestoreMagnets();ResetGates();EndRaceUI();ClearBoard();}
+void OnDestroyed(){RestoreRoads();ReleaseSTM();ShadeRestore();RestoreMagnets();ResetGates();EndRaceUI();ClearBoard();}
+// Let Openplanet handle its own menus and windows. F3 alone leaves the campaign usable.
+bool OverlayHasMouse(){return UI::IsOverlayShown() && UI::WantCaptureMouse();}
 int BoardHit(int x,int y){
     if(cardSince!=0)return 0;
-    if(board is null || boardDirty || UI::IsOverlayShown())return 0;
+    if(board is null || boardDirty || OverlayHasMouse())return 0;
     auto app=cast<CGameManiaPlanet>(GetApp());
     if(!Ready(app) || app.ManiaPlanetScriptAPI.ActiveContext_MenuFrame!="FrameMenuCustom" ||
        app.MenuManager.MenuCustom_CurrentManiaApp !is boardOwner || !HasBoard() || !board.IsVisible || board.LocalPage is null)return 0;
@@ -235,6 +239,11 @@ void BoardTick(CGameManiaPlanet@ app){
     if(a==50){
         auto m=OriginalInfo(c,selected);
         if(m !is null && m.IsPlayable){
+            if(!RoadFilesReady(m.MapUid)){
+                ClearBoard();leaving=true;showSetup=true;
+                statusLine="Select Install / Resume at stations to collect the original Stadium freewheel roads from Turbo.";
+                page.Menu_Quit();return;
+            }
             pending=OfficialFile(selected);pendingGroup=series;pendingUid=m.MapUid;
             boardPlay=true;
         }
@@ -515,7 +524,7 @@ void Snapshot(CGameCtnCampaign@ c){
         previewAge[n]=++previewClock;
         if(pictures[n] is null)tried[n]=false;
     }
-    done=0;canPlay=false;raceType=rtmDriver="";
+    needRoadUpdate=false;done=0;canPlay=false;raceType=rtmDriver="";
     gold=best=author="--:--.---";
     for(uint i=0;i<40;i++){
         uint n=series*40+i+1;
@@ -527,6 +536,7 @@ void Snapshot(CGameCtnCampaign@ c){
         if(medals[i]>0 && medals[i]<=6)done++;
         if(n!=selected)continue;
         canPlay=m.IsPlayable;
+        try{needRoadUpdate=canPlay && !RoadFilesReady(m.MapUid);}catch{needRoadUpdate=RoadTrack(n);}
         gold=ClockText(m.TMObjective_GoldTime);
         author=ClockText(m.TMObjective_AuthorTime);
         best=ClockText(m.BestTime);
@@ -629,7 +639,7 @@ void DrawGallery(){
     if(w<320 || h<180)return;
     sc=Math::Min(w/1600.0f,h/900.0f);
     dx=(w-sc*1600)*0.5f;dy=(h-sc*900)*0.5f;
-    int hot=UI::IsOverlayShown()?0:GalleryHit((hoverX-dx)/sc,(hoverY-dy)/sc);
+    int hot=OverlayHasMouse()?0:GalleryHit((hoverX-dx)/sc,(hoverY-dy)/sc);
     uint first=series*40+viewEnv*10+1;
     vec4 white=vec4(1,1,1,1),yellow=vec4(1,.87f,.08f,1),navy=vec4(.05f,.05f,.06f,1);
     vec4 pale=vec4(.82f,.89f,.94f,1),dim=vec4(.01f,.01f,.015f,.64f);
@@ -707,7 +717,7 @@ void DrawGallery(){
     d.AddText(Point(803,620),pale,"by "+rtmDriver,bold,15*sc);
     if(stmDrivers[selected-1]!="")d.AddText(Point(982,620),pale,stmDrivers[selected-1],bold,15*sc);
     d.AddRectFilled(Box(1176,558,264,81),canPlay?(hot==50?pale:white):pale);
-    string playLabel=canPlay?"PLAY   "+Digits(selected):"UNAVAILABLE";
+    string playLabel=needRoadUpdate?"UPDATE ROADS":canPlay?"PLAY   "+Digits(selected):"UNAVAILABLE";
     d.AddText(Point(1308,598.5f)-UI::MeasureString(playLabel,condensed,35*sc)*0.5f,navy,playLabel,condensed,35*sc);
 }
 void Render(){
@@ -1857,9 +1867,9 @@ void TickSlope044(CGameManiaPlanet@ app){
 #endif
 
 #if MP4
-// Race-specific nodes have numeric suffixes. Keep only the observed four
+// Race-specific nodes have numeric suffixes. Keep only the observed seven
 // objects while the title is open. Never derive an identifier from a suffix.
-array<CGameCtnBlockInfo@> raceCopies(4);
+array<CGameCtnBlockInfo@> raceCopies(7);
 string scannedUid="", warmUid="", warmFile="", retryUid="";
 uint warmAt=0, warmGroup=0;
 bool warmReturning=false;
@@ -1868,6 +1878,7 @@ int CopySlot(const string &in id){
     if(id=="RoadThemeParkLoopOutEnd")return 1;
     if(id=="RoadThemeParkFlip-FreeWheeling")return 2;
     if(id==slopeId044)return 3;
+    for(uint k=0;k<3;k++)if(id==RoadId(k))return int(k)+4;
     return -1;
 }
 void CancelWarm(){
@@ -1876,7 +1887,7 @@ void CancelWarm(){
 void ObserveCopies(CGameManiaPlanet@ app){
     if(app is null || !InTurbo(app) || app.EditorBase !is null){
         CancelWarm();retryUid="";scannedUid="";
-        for(uint i=0;i<4;i++)@raceCopies[i]=null;
+        for(uint i=0;i<raceCopies.Length;i++)@raceCopies[i]=null;
         return;
     }
     if(warmUid!="" && Time::Now-warmAt>60000)CancelWarm();
@@ -1895,18 +1906,19 @@ void ObserveCopies(CGameManiaPlanet@ app){
     string uid=map.MapInfo.MapUid;
     if(warmUid!="" && uid!=warmUid)CancelWarm();
     if(uid==scannedUid || app.Operation_InProgress || app.CurrentPlayground.Interface is null || map.Blocks.Length==0)return;
-    scannedUid=uid;
+    scannedUid=uid;RoadMapChanged(uid);
     uint matched=0;
     for(uint i=0;i<map.Blocks.Length;i++){
         auto b=map.Blocks[i];
-        if(b is null || b.IsGround || b.BlockInfo is null || b.BlockInfoVariantIndex!=0)continue;
+        if(b is null || b.BlockInfo is null || b.BlockInfoVariantIndex!=0)continue;
         string id=string(b.BlockInfo.IdName);
-        int k=CopySlot(id);if(k<0)continue;
+        int k=CopySlot(id);if(k<0 || (b.IsGround && k!=4))continue;
         auto fid=GetFidFromNod(b.BlockInfo);if(fid is null)continue;
         string prefix=k==3?"GameData/Canyon/":"GameData/Lagoon/";
         string want=prefix+"GameCtnBlockInfo/GameCtnBlockInfoClassic/"+id+".EDClassic.Gbx";
         string actual=Fids::GetFullPath(fid).Replace("\\","/");
-        if(!GateTriggerName(actual,want) || actual==want)continue;
+        if(k>=4)want=RoadStock(uint(k-4));
+        if(!GateTriggerName(actual,want) || (k<4 && actual==want))continue;
         @raceCopies[k]=b.BlockInfo;
         print("Race copy "+id+" cells="+b.BlockUnitsE.Length+" expected="+b.BlockInfo.VariantBaseAir.BlockUnitInfos.Length);
         matched++;
@@ -1918,7 +1930,7 @@ void ObserveCopies(CGameManiaPlanet@ app){
 }
 void PlanCopies(const string &in uid,const string &in file,uint group){
     bool repeat=uid==retryUid;retryUid="";CancelWarm();
-    bool cold=false;
+    bool cold=RoadCold(uid);
         if(useTurboMagnets && uid=="PwqKtpp9AeWdklb2e6n1FHi_Qyf" && raceCopies[0] is null)cold=true;
     if(useTurboMagnets && uid=="VFiGxwPZT__VymNhHvzC7lSKsDc" && raceCopies[0] is null)cold=true;
     if(useTurboMagnets && uid=="Ouw0TlRpJ7VSBmK1FgQowyVTAab" && raceCopies[0] is null)cold=true;
@@ -2397,8 +2409,8 @@ void ShadeInit(){
 }
 string ShadeScript(){return "#RequireContext CGameEditorPluginMap\nmain() {\n    wait(IsEditorReadyForRequest);\n    log(\"TNS shadow job \"^MapFileName);\n    if (MapFileName==\"TNSLight613warm.Map.Gbx\") {\n        for (I,1,90) { yield; }\n        QuickQuit();\n    } else if (MapFileName==\"TNSLight613check.Map.Gbx\" || MapFileName==\"TNSLight613high.Map.Gbx\") {\n        for (I,1,90) { yield; }\n        if (MapFileName==\"TNSLight613high.Map.Gbx\") ComputeShadows(CMapEditorPlugin::ShadowsQuality::High);\n        else ComputeShadows(CMapEditorPlugin::ShadowsQuality::Default);\n        yield;\n        wait(IsEditorReadyForRequest);\n        for (J,1,120) { yield; }\n        SaveMap(\"TNSLight613dry.Map.Gbx\");\n        yield;\n        wait(IsEditorReadyForRequest);\n        for (I,1,30) { yield; }\n        QuickQuit();\n    }\n}\n";}
 string ShadePath(string file){return IO::FromUserGameFolder("Maps/"+file);}
-string ShadeName(uint n){return "TNSLight613-"+Digits(n)+".Map.Gbx";}
-string ShadeStamp(uint n){return IO::FromStorageFolder("lit613-"+Digits(n)+".txt");}
+string ShadeName(uint n){return (RoadTrack(n)?"TNSLight620-":"TNSLight613-")+Digits(n)+".Map.Gbx";}
+string ShadeStamp(uint n){return IO::FromStorageFolder((RoadTrack(n)?"lit620-":"lit613-")+Digits(n)+".txt");}
 string ShadeWorkerPath(){return IO::FromUserGameFolder("Scripts/EditorPlugins/TNSLight613.Script.txt");}
 string ShadeHash(string p){
     if(!IO::FileExists(p))return "";
@@ -2418,6 +2430,7 @@ string ShadeRoute(string file,string uid){
     return file;
 }
 void ShadeRestore(){
+    RestoreRoads();RoadMapChanged("");
     for(uint i=0;i<4;i++){
         if(shadeBefore[i] !is null && shadeHosts[i].VariantBaseAir is shadeDonors[i].VariantBaseAir)
             @shadeHosts[i].VariantBaseAir=shadeBefore[i];
@@ -2458,11 +2471,12 @@ void ShadeEditor(CGameManiaPlanet@ app,ShadeJob@ j,bool warm,bool high=false){
         auto map=app.RootMap;
         auto f=GetFidFromNod(map);
         if(map.MapInfo.MapUid!=j.uid || f is null || string(f.FileName)!=file)throw("Unexpected editor map");
+        CheckRoadEditor(map,j.uid,warm);
         if(j.special){
             array<uint> count(4);
             for(uint i=0;i<map.Blocks.Length;i++){
                 auto b=map.Blocks[i];if(b is null || b.BlockInfo is null)continue;
-                int k=CopySlot(string(b.BlockInfo.IdName));if(k<0 || j.hits[k]==0)continue;
+                int k=CopySlot(string(b.BlockInfo.IdName));if(k<0 || k>=4 || j.hits[k]==0)continue;
                 if(b.IsGround || b.BlockInfoVariantIndex!=0)throw("Unexpected variant");
                 if(warm)@shadeHosts[k]=b.BlockInfo;
                 else if(b.BlockInfo !is shadeHosts[k] || b.BlockInfo.VariantBaseAir !is shadeDonors[k].VariantBaseAir ||
@@ -2509,12 +2523,16 @@ void ShadeOne(CGameManiaPlanet@ app,uint n){
     if(IO::FileExists(a)||IO::FileExists(b)||IO::FileExists(d)||IO::FileExists(hi))throw("Existing shadow work files");
     TnsLight original;original.load(p,4);
     if(shadeStop)return;
-    if(j.special){
+    if(j.special || RoadTrack(n)){
         ShadeWrite(a,ReadPart(p,0,j.size));
         ShadeEditor(app,j,true);
         if(ShadeHash(a)!=j.hash)throw("Warm file changed");
         IO::Delete(a);
-        ShadeSwap();
+        if(j.special)ShadeSwap();
+        if(RoadTrack(n)){
+            BeginRoads(j.uid);
+            if(roadUid!=j.uid)throw("Run Install / Resume to get the Turbo roads.");
+        }
     }
     ShadeWrite(b,ReadPart(p,0,j.size));
     ShadeEditor(app,j,false);
@@ -2657,7 +2675,7 @@ void InitLights(){
     RegisterLight(30,707745,"22617eda7661bdadb332f3eeb90a262acef0055dc1e9726884b4f50df6f82eef","d7e3aebb372fdd162f62208b0425d304f620d29134f9f2e247d5bdee0f5fc1d0");
     RegisterLight(31,738904,"aa3ede768a90d97cf05b0371519a9cc1bc8e16e444cfc9f31e3d31fb0711858a","e3ca6d264f6369ce73b36745d5ad1c2ec7eb2777288db05ceeb69fa85785fa67");
     RegisterLight(32,704098,"4828df3f30588219ae1d12a3b3605cb2c599f42d91dbd13ca9e437d21c1fe94e","6316f846e26a77f2bd3958cab268dbf63b3714415883b313ad668b94abaf8408");
-    RegisterLight(33,726053,"5d43468b8d964e78cb1862cbfccbb271c8bccca9b7267d32f2952d6db95329b2","39229c307ca4b1405c491b5150016b69b4b5b21b7839428ebabd19248c590580");
+    RegisterLight(33,724623,"051da5894a254f370ef7710f596793853f24387627c20c77c0da02d73b054f24","c4da5ce29c4a8c4d3b5ca01819f156d7a6beef0a3934651d61a76499711281c2");
     RegisterLight(34,690275,"67f5a301dc52b5c337867371c18fc5d2b000b3d43d3d40b5f75ffc29197bc8c8","027fa50cc92314d0e40dbba3564e58442e1b143bc25885b53f18a4ea29fd4dc8");
     RegisterLight(35,707178,"9a9dff97fc64ddcc47568724e92948a2808848409b980f9714e9ffd8a7190157","ceab696025f37a1204f18ea593c026f85c43e1e74505c7033e2c1e51dd61b2ad");
     RegisterLight(36,713919,"77752d6d82ee76cf83ba636c5dd12e947849db884910f569de4e48ea64898a53","d539993674f4fbdee22da3273ffc881158e09f3cefd1888b94c335f813bff588");
@@ -2698,13 +2716,13 @@ void InitLights(){
     RegisterLight(71,767799,"f9a628ceaf196e552730fe353891b692ce20b92257bde87384161ac853c20bdf","c7073003c4601ee037dd7f288ebb113a1c5954b33e0b0c83a6ad6a61a13befe1");
     RegisterLight(72,665730,"317ebcdeb3748e129c149273dc6a0f3b95cc97e1fadc4bb56660bf6eb644f27e","1e104a2cc736a9c66e86cdd3ec5e608757c65e1b44b19c0f235d306929d7695e");
     RegisterLight(73,1153096,"c991698f2e5ae1205532c393fd3bf4783af30e67c6f122e7b6f531693c9975c6","d677d86359e6afe9894e1e4f5fe5598baf121923ed78c3a1c5e44273bbbb974a");
-    RegisterLight(74,788522,"ab9d720ab9e144c6e24dfadf29f0d8661f7cf68a9cafd849bd75829d99d402df","a982be21386d0a290bdc591c6f30e390437e96b300391ac60cea0230c3845d16");
+    RegisterLight(74,794870,"ea24b5c1fd642c744f37558b691d4eb48bac3f94e5ae59a0bce510d39de365a0","f114bb04f2d251a3fa396ba537252e74772877951f8f9b61f6fa0173025fc79f");
     RegisterLight(75,645951,"ac195e5606c6145e645e25f338413d88d8114fbe2f76f6b32290c1816c1c8240","3c44d36442fb1ae80b7b4bc28b494b0634c40a34713526a7a54e02f4d9a062b8");
     RegisterLight(76,785526,"af7edd367ca8a80f97f4867db97f7c55edb1eb4d0413c1551e9fea3f35815333","5d02490104890896c4ca146b5fc79de23bf93ffe52615c2a29209a6dd7822d2a");
-    RegisterLight(77,1014061,"e5687c5a65380568e0b874f6a2a37cf1a967a3e482442cf258fc7c3d41270d85","c51dda82133acf83beb16a221fc0c338e38469b8cbcd4fbf32f54ed4961176c4");
+    RegisterLight(77,960663,"e97ee25773acd95e6536d69b945919aab6dc171704d76f9eb0e38b819e34d622","696f0cfc1f005f1d58c0e8390c3283cc4e8a40767772cdeae27e95f182bf0b03");
     RegisterLight(78,998408,"4794119c424161b78f717cae01878c3b2a1a1e5ef5ed6553aad589204621b396","7e561083b1c4f2ee006723e146cb2e80ef841d080b8458838d9fb91114a0fe7b");
     RegisterLight(79,704630,"fb8431e6b52619ee6374b8451bcf23c36c0c62b3092294d7cbbdb6cee9f7b837","3b1718196eee019fe30f45f671609a6cf49bc7f401c9d74a9b4a13af85ac3206");
-    RegisterLight(80,694911,"d86f977d951df66bb8ae2b2bc685a8dc81c5df0d0785c715c03f45d69adba878","8f881e5f9182b8a738e403cbff841da0c84a028c4a0dd653d28ad25205aac86e");
+    RegisterLight(80,707747,"bb5a2ff8cf11d9a3eb9b3a9fc8993f22a436164ec0435e9286244362eb974398","a7fa6c58d1a22e53a92d366864abf55a5f748df712c58f44b9dd2f77b8d8e6b7");
     RegisterLight(81,844585,"6afac4ca4b07128d50540a3d0f09852bf479bba41c6665528d1b758d0624d0b5","27acef855b707dc6deab18a7b2eb17ece33fa9445ae642347932b41b60d9a7b5");
     RegisterLight(82,962615,"8d2cb5c153043703c4f686bbfa82002c1b1391c91a26a3e97105b26c82ab70e9","3649afb98cab147131361e8288d367d4f3478ef56e2c82e3cf2574207eeb1ff1");
     RegisterLight(83,935531,"b61e33cb79acfbbacf0b64d9a128e7a2722058f970b644cf9b82f058b78851d9","50103fa98585d2c0a5095dfec314743a75495fd7965f7817af246781fe5353e3");
@@ -2737,14 +2755,14 @@ void InitLights(){
     RegisterLight(110,753939,"44aa83285b3729f8ea009c5bf655eabecd23d5c364f66e1561a7dcb7ca3ef1a9","6f831b23a73720b6133a0504f873bb6a6c09ebcccf3c5efd6e0b668ff4df3e5a");
     RegisterLight(111,705109,"03acb4bea5f6af2c22595a0e2de60192d9946563c5a7c257cf587d32bdcd8882","7b9148bdcff399b28075d44ceb665015f51c63622a6b778b2b5ce1d8d6bfe30f");
     RegisterLight(112,910064,"7df09da23140f48d6dc9a67bd2c80fb55563a8c33efe691c41171a03bed7cd94","8f0d7acb177091646766da70058bd3c5baa0b146e544551460fe886f91ddc009");
-    RegisterLight(113,1006844,"0255cb219170e751e8dc640949975428218e68db86579a25d670ebf159184bef","207c5f07cea9e2a68cf0002c8b328fe5fe2c042cbdbd2bcf0521ad19f5791d56");
+    RegisterLight(113,940117,"d942f3338d328c281b6aaedc7c5e35effb6fb83e38e1ed490b18ab407d7f9e4b","9aabb3c89c04c4f692665d7de2137f403f2cb8fe43c4688a4c3723169aba3fc5");
     RegisterLight(114,714125,"bf20b68700197908ecdd1c97dba21a25fa48093446b2f2d1f5fbd5f7c61df147","4fcf6dc429d035b4490058265bcc0a6d7e2d6543fd3519fc29918b2b54ffdcd6");
     RegisterLight(115,685694,"728db391c8435ffc727f1cbbe9fff7ad31d71773a982a7f2e38afb80b689ed9c","9d5018d4917d9307073215d98ce715c389680d392a8bd266fde62a2d84d2c574");
-    RegisterLight(116,1029358,"7bdea4c417bd767c161bb3a8a5936d0a96c02be22b92c3345faea7df6754a156","2fa1393a4128c0d57643ea91f6b8e914570a40190315692977c3dbb641bcad5d");
+    RegisterLight(116,965923,"f9034732b1a182ec4dc2f46165e5d63f50c729609c1d915bc142d7bf057e25e8","08f6d3cdee92e046ab8c6cdf9374719d6b17fdee9645856a3ac38322b98b7477");
     RegisterLight(117,785312,"35e640df641d7d8f8d63605c6f916824f1f8eec3f01d1b55f02a081bed5de58c","a78787d21600284d15573b687029586b867b56393f8029a77f26725d34b348d8");
     RegisterLight(118,686439,"069525bf89aa7847e83f21a8db3fb5bf0336b8855b10b0e25edb85aad8e93739","708c7f3a3d057ff13cf54f75b7cd0a0d11b4284b33a9c9af1b5c00e57b2cc8a3");
-    RegisterLight(119,722139,"ee1f0ed3988abcedee72cf3c23517e422a8c338d1130478a4afa7a2e2c139de2","61091f75e9c1951ab7ea887c18668110bb53c9cfe40f245f4b49542ab665ee2d");
-    RegisterLight(120,1012597,"a17ad91a87c5621cd96b69312fe9dd4cf1292b5a44927e1179f259d414457573","ed7353d0ff17939b1a312240b792bff0d2cb1c4c671a801f6c5cb9ca2d6fdf01");
+    RegisterLight(119,718759,"f006950d3b037035cdf75b04bf806f9fd06058a4682a395c6be0092a1bddcfd6","aa6ff22869706cc8d7e8cb2434df22f8380481fb675b25625b694b88c9cdb81b");
+    RegisterLight(120,947705,"d08ea2e33f9547fdcf2fcede85871eab5af7ada88f39ab8d33fd1aee7bf96d30","c92d7ef964b8bb5f853395d6ee6bfbc4424e9f0163b32c01b844ca3905e71293");
     RegisterLight(121,944752,"ac486c92bb9b0c4bbf1b8b0fa91c406d74f1dde228db2d3ecc68106560585a36","e54ac2b9313db2f78d8e830d88ed62ee6b1ec4224df5f936f9d6c25bd41f4c2d");
     RegisterLight(122,805303,"ffab86bdb10b02fa5100396ee3a1a47fd951556953aa950db7d023644c71d53f","dbe9c68a0509e507c8a03a0fb0b88ca3f5860346fa65fa539e89180c94e43f9d");
     RegisterLight(123,864624,"ebf7e849d4ab284613eb370c31f0e3c3ef15ff58aaa1bcda5462ce4496632f94","a7be4d14b4de8d3f2b9fc13f6df2b4090d70fabf91c0c1ee5e41626dbc2f35ec");
@@ -2777,7 +2795,7 @@ void InitLights(){
     RegisterLight(150,753407,"664471ea09f562aae04ee0363d18825203a86357bd3d274a2ec78e4a07f30a56","f044f4225dd71fc08fd3ade508cabf28f39b4651b60ba4d5ed2eeaa829caf0ef");
     RegisterLight(151,788399,"f10a8caaf6ccb88cd1d0a2d56e5cc173dd0294742a50cd322989e7ea22d714cb","49d03133e1e6c36e0259be327b797be495a2421a57d8a131112d2673e1213c82");
     RegisterLight(152,1073265,"0f204728dc1c26c01925bf8a8e86f0ae05992c22225314044840250e307263cc","9a8362c02400b60a2fab6f04f690a6051d64a4dbebbe511238006e7e79919763");
-    RegisterLight(153,1057198,"f7fa0a0a173a35caf92091b9e65373f58e59b8f9d5176e1d0d677215a23cf26d","60a5e9eb7a32ddd9c28643fcc9e5a1cae19a251654ff97acbc0e844c32399729");
+    RegisterLight(153,1074479,"f9f7830a9cc4533be828e63a639b1a696fc7677188b483ed57c794bb28080566","1adaf56133236b8e5cc69e6f5ee5390013be64aeec3cb4c7a31229eba6665511");
     RegisterLight(154,758629,"9c22b72a867c9061a6d15b0e4308980608b3ec923ae6fc76e24e0918de38d032","07f378075eb6f656fda02185130a8308654251603398220f12a94fc0030c011e");
     RegisterLight(155,874722,"a5d9e80fe10bdb7f3a5510abbab97d1d21db5cee45d7ed30ec103dc1b6158033","c175fdfe8e6254b29969771847099b94b55ff0c4060a33473c9169369461e961");
     RegisterLight(156,813161,"bd9ba9ea13270a0ac7754c77675715e2e68816bc6ab49548edd9d952a0e41598","33a445e32df8f4b2233b0d491a5a2ca98979b7c5f1b7c9bb852cc98cc462cdd9");
@@ -2815,14 +2833,14 @@ void InitLights(){
     RegisterLight(188,928685,"ee47f90e2fd26e86e7437a101906cb7e0f344f2d20adb157f5aef6d2184a6b96","30bfbc64c53e53581be54ed85a86f2f18f3656180f3fe8bc0747145c4356542b");
     RegisterLight(189,966801,"36c76ca0ce204644331ea70ac3ea3fd38c2f0865193851c0e7f62cc989b6f79c","021b539d4bca664888e7ffb94a370b07884c0697815c8bb2a9a044384c6e7bf3");
     RegisterLight(190,849913,"7f7bdf37fdb385da10272ca7a78e5eddb11e524b524b3a8e6e23a085e8d8d95a","a5980a651c0cbddbe72d9b78ae82bcdb218dc0431890306a35474270acfbbbf9");
-    RegisterLight(191,1021271,"4a830b42d46fff9cff16f8017059d0bdc37a6dbea032793f405221e8079415fd","989d7287950db5dea76f8dae797a021f599831446cd45bb248686652d947657f");
+    RegisterLight(191,948763,"b7d92cd67bdfcca8e4223f9beb5fd04808019484e4d7c4e03161b9f1db8833d6","51b3516bd6f5f047d409907f363c7129443dd67cb0f745c66786ce23af825939");
     RegisterLight(192,716187,"4d391088588bc30ae6eb5dea46510ec8d6aea66cacd4ca89696866eaa7f8479f","19b07306525dc9670a11981140bb72fe62b5860e149a76883f9f990719bac749");
     RegisterLight(193,742225,"acb89d77f51cc833e1078cbd3aa889b172eab9c8cbb0b4544f8f7d4b32edef9d","ac95a13d23a7a60af4f0aa0103c337a1cd21f7b770891db421d97d582352db91");
     RegisterLight(194,1181929,"1b60edc8f61799262ad0d5070989feffadd28703feba0da9345d2d7112bf4406","669a97a0bd1adff60a17efa45859b1f9ead2d27888c8efad18a884b327acea39");
     RegisterLight(195,1024368,"c2f3bf1ce7a02c60e54a4dceca9ef20921c06b82bfbc91f068635900d2bf1315","52c872e4a0171e2bc51825ee67a199ef05e0ba17765820137f219c0ab2aae216");
     RegisterLight(196,1045441,"065147c5753ca0dd90a59ee6f7c7980b1f75131638680fd632eafdf09f345219","764a1db05fdc5e48b59ff445f37dc75de8cc457e1aeccd23486c57f86fd25eae");
     RegisterLight(197,871367,"2f93f4865ead64e5aecac64214f33c248e8cfd3e7eccfc3c507e71d499f3f827","d571f940af22c8837b98e3704122f864fade5715c4167279b85358a93ceb7148");
-    RegisterLight(198,716299,"2affc83e54b89911892e20238a2a189401ef0cfee41195259715e996a766fcb8","bfd040a46dcdb5f85f8f85926e247022df334a4ac63cb0cc456345ace9842932");
+    RegisterLight(198,723453,"6651e3f76cea2b1a7aa0ad6a3312c05b13cedcd1a4054679dcd850549b31eaf5","c32bd1362e7f95738a2926a1ac251ebfa45ac1dd26d1e1fd7a99a8e830a17a6b");
     RegisterLight(199,647496,"4635332cdbcdd833d45f0f9e4dbf6848f4cefe3ed877f5098b20439928c86c5f","26f4d2a1155c1a4322294fa29e497a73e7c6f5d29dcf077f96fe23c3534198af");
     RegisterLight(200,759292,"979ca8964474045489a6b11479f5dd4263ab7da662f0e97120cbf2d606c9666a","6c2c23a3b978afdb12bfd6ea0bf0b56127a3989fce69c50c01d346ad726bc7dd");
 }
@@ -2844,7 +2862,7 @@ void FetchLight(CGameManiaPlanet@ app,uint n,string baseUrl){
     Net::HttpRequest@ req=Net::HttpRequest();
     req.Method=Net::HttpMethod::Get;
     req.Redirect=baseUrl=="https://github.com/ydooWoody/TurboDeloaded/releases/download/lighting-v1/";
-    req.Url=baseUrl+Digits(n)+".bin";
+    req.Url=baseUrl+(RoadTrack(n)?"fw620-":"")+Digits(n)+".bin";
     req.Start();
     uint start=Time::Now;
     while(!req.Finished()){
@@ -3330,3 +3348,244 @@ void CheckReport(CGameManiaPlanet@ app){
     lastReportAt=Time::Now;posting=true;startnew(SendProgress);
 }
 #endif
+
+#if MP4
+// The MP4 Stadium road also applies engine-off to the edge strips.
+// Use the player's Turbo block variants only for the 18 audited placements.
+string RoadId(uint k){
+    return "StadiumRoadMainFW"+(k==1?"Slope":k==2?"Tilt":"");
+}
+string RoadStock(uint k){
+    return "GameData/Stadium/ConstructionBlockInfo/ConstructionBlockInfoClassic/"+RoadId(k)
+        +(k==0?".TMEDClassic.Gbx":".EDClassic.Gbx");
+}
+// Counts in order: flat air, flat ground, slope air, banked air.
+string RoadCounts(const string &in uid){
+    if(uid=="henG2rvwIqldWA5xUXslzHqPNx2")return "1011"; // 033
+    if(uid=="BnAOBU_K39tq5htTW3ZgT3BMuIb")return "0100"; // 074
+    if(uid=="W5yu8oAEW4mGHyTw43lSBNPH4pi")return "2100"; // 080
+    if(uid=="_6xGeek0C7AI1LwKjwK1BpTIbKb")return "4000"; // 119
+    if(uid=="xypQ7MiV05aoZYT1vL0iPCoEeWb" || uid=="alILbsbtcdzR1bYJDDd36n26MGm")return "1000"; // 153, 198
+    if(uid=="IKqb2swC6CcHFVatZHrgFDNl_X6" || uid=="7EGpoJtHofcOpM39m0fAa4oucA3" ||
+       uid=="09AzYGtROh3KKMGwgwP2kCDIgam" || uid=="W4iaUP7IyYxcbDOjSXYVjs9On5g" ||
+       uid=="yl0KhVnZE_mrmnFzGaIX4XLpw42")return "0001"; // 077, 113, 116, 120, 191
+    return "";
+}
+// MP4 reloads the map-specific Stadium block table on a track switch.
+// A retained handle alone can point to a retired block with an empty IdName.
+string roadCopyUid="";
+bool needRoadUpdate=false;
+bool RoadFilesReady(const string &in uid){
+    string c=RoadCounts(uid);
+    if(c=="")return true;
+    if(entries.Length<1287)return false;
+    string root=Folder(IO::FromAppFolder(""));
+    if(root=="")return false;
+    for(uint k=0;k<3;k++){
+        if(c[k==0?0:k+1]==48 && (k!=0 || c[1]==48))continue;
+        for(uint i=0;i<3;i++){
+            auto e=entries[1278+3*k+i];
+            if(!Same(root+"GameData/"+e.path,e))return false;
+        }
+    }
+    return true;
+}
+void RoadMapChanged(const string &in uid){
+    if(uid==roadCopyUid)return;
+    for(uint k=4;k<7;k++)@raceCopies[k]=null;
+    roadCopyUid=uid;
+}
+bool RoadCold(const string &in uid){
+    RoadMapChanged(uid);
+    string c=RoadCounts(uid);
+    if(c=="" || entries.Length<1287)return false;
+    for(uint i=0;i<4;i++){
+        if(c[i]==48)continue;
+        uint k=i<2?0:i-1;
+        if(!IO::FileExists(IO::FromAppFolder("GameData/"+entries[1278+3*k].path)))continue;
+        if(raceCopies[4+k] is null || string(raceCopies[4+k].IdName)!=RoadId(k))return true;
+    }
+    return false;
+}
+// An in-session plugin upgrade can introduce new loose folders after the
+// collection was mounted. Refresh only the two parents and their new children.
+void IndexRoadFiles(){
+    array<string> parents={"GameData/Stadium/Media/","GameData/Stadium/Media/Solid/Road/Main/"};
+    for(uint i=0;i<parents.Length;i++){
+        string folder=parents[i]+"TDFreewheel/";
+        auto child=Fids::GetGameFolder(folder);
+        if(child !is null)continue;
+        auto parent=Fids::GetGameFolder(parents[i]);
+        if(parent is null)continue;
+        Fids::UpdateTree(parent,false);
+        @child=Fids::GetGameFolder(folder);
+        if(child !is null)Fids::UpdateTree(child,true);
+    }
+}
+class RoadLease {
+    CGameCtnBlockInfo@ host;
+    CGameCtnBlockInfo@ donor;
+    CGameCtnBlockInfoVariantAir@ air;
+    CGameCtnBlockInfoVariantGround@ ground;
+    uint airCount,groundCount;
+}
+array<RoadLease@> roads;
+string roadUid="";
+uint roadAt=0;
+bool roadActive=false;
+bool RoadTrack(uint n){
+    return n>0 && n<=shadeJobs.Length && RoadCounts(shadeJobs[n-1].uid)!="";
+}
+// The editor owns separate block copies. Resolve them on a throwaway copy,
+// then require the same corrected variants on the real lighting pass.
+void CheckRoadEditor(CGameCtnChallenge@ map,const string &in uid,bool warm){
+    string c=RoadCounts(uid);
+    if(c=="")return;
+    if(warm){RoadMapChanged("");RoadMapChanged(uid);}
+    else if(roadUid!=uid || roads.Length==0)throw("Missing Stadium road variants");
+    array<uint> hits(4);
+    for(uint j=0;j<map.Blocks.Length;j++){
+        auto b=map.Blocks[j];
+        if(b is null || b.BlockInfo is null)continue;
+        int slot=CopySlot(string(b.BlockInfo.IdName));
+        if(slot<4)continue;
+        uint k=uint(slot-4);
+        print("Road editor "+RoadId(k)+" ground="+b.IsGround+" info="+b.BlockInfoVariantIndex+
+            " mobil="+b.MobilIndex+","+b.MobilVariantIndex+" warm="+warm);
+        // On warm-up the editor chooses its own stock visual. It is only
+        // used to identify the editor's host, never saved or used to bake.
+        if(b.BlockInfoVariantIndex!=0 || (b.IsGround && slot!=4) ||
+           (!warm && (b.MobilIndex!=0 || b.MobilVariantIndex!=0)))
+            throw("Unexpected Stadium road variant");
+        if(warm){
+            if(raceCopies[slot] !is null && raceCopies[slot] !is b.BlockInfo)throw("Ambiguous editor road");
+            @raceCopies[slot]=b.BlockInfo;
+        }else{
+            bool found=false;
+            for(uint i=0;i<roads.Length;i++){
+                auto r=roads[i];
+                if(b.BlockInfo !is r.host)continue;
+                CGameCtnBlockInfoVariant@ v;
+                if(b.IsGround && r.host.VariantBaseGround is r.donor.VariantBaseGround)@v=r.host.VariantBaseGround;
+                if(!b.IsGround && r.host.VariantBaseAir is r.donor.VariantBaseAir)@v=r.host.VariantBaseAir;
+                if(v is null || v.Mobils00.Length!=1 || b.BlockUnitsE.Length!=v.BlockUnitInfos.Length)continue;
+                auto model=cast<CGameCtnBlockInfoMobil>(v.Mobils00[0]);
+                found=model !is null && model.SolidCache !is null;
+            }
+            if(!found)throw("Editor did not instantiate "+RoadId(k));
+        }
+        hits[k==0?(b.IsGround?1:0):k+1]++;
+    }
+    for(uint i=0;i<4;i++)if(hits[i]!=uint(c[i]-48))throw("Editor road count mismatch");
+    print("Stadium freewheel editor "+uid+" checked "+c+" warm="+warm);
+}
+void RestoreRoads(){
+    for(int i=int(roads.Length)-1;i>=0;i--){
+        auto r=roads[i];
+        try{
+            if(r.airCount>0 && r.host.VariantBaseAir is r.donor.VariantBaseAir)@r.host.VariantBaseAir=r.air;
+            if(r.groundCount>0 && r.host.VariantBaseGround is r.donor.VariantBaseGround)@r.host.VariantBaseGround=r.ground;
+            if((r.airCount>0 && r.host.VariantBaseAir is r.donor.VariantBaseAir) ||
+               (r.groundCount>0 && r.host.VariantBaseGround is r.donor.VariantBaseGround))continue;
+            roads.RemoveAt(i);
+        }catch{print("Stadium freewheel release pending");}
+    }
+    if(roads.Length==0){
+        if(roadUid!=""){
+            print("Stadium freewheel released "+roadUid);
+            RoadMapChanged("");
+        }
+        roadUid="";roadActive=false;
+    }
+}
+bool RoadPair(CGameCtnBlockInfoVariant@ before,CGameCtnBlockInfoVariant@ after,uint k){
+    uint units=k==0?1:2;
+    if(before is null || after is null || before is after || before.Mobils00.Length!=2 ||
+        after.Mobils00.Length!=1 || before.CardinalDir!=after.CardinalDir ||
+        before.BlockUnitInfos.Length!=units || after.BlockUnitInfos.Length!=units)return false;
+    auto a=cast<CGameCtnBlockInfoMobil>(before.Mobils00[0]);
+    auto b=cast<CGameCtnBlockInfoMobil>(after.Mobils00[0]);
+    if(a is null || b is null || b.SolidFid is null || !AtHeight(a.GeomTranslation,b.GeomTranslation) ||
+        !AtHeight(a.GeomRotation,b.GeomRotation))return false;
+    for(uint i=0;i<units;i++){
+        auto u=before.BlockUnitInfos[i];auto v=after.BlockUnitInfos[i];
+        if(u is null || v is null || u.OffsetE.x!=v.OffsetE.x || u.OffsetE.y!=v.OffsetE.y ||
+            u.OffsetE.z!=v.OffsetE.z || u.ClipsE.Length!=v.ClipsE.Length)return false;
+        for(uint f=0;f<u.ClipsE.Length;f++)if((u.ClipsE[f] is null)!=(v.ClipsE[f] is null))return false;
+    }
+    return true;
+}
+void BeginRoads(const string &in uid){
+    RestoreRoads();
+    string c=RoadCounts(uid);
+    if(c=="" || roadCopyUid!=uid || roads.Length>0 || entries.Length<1287)return;
+    auto app=cast<CGameManiaPlanet>(GetApp());
+    if(!Ready(app) || app.CurrentPlayground !is null || app.EditorBase !is null)return;
+    string root=Folder(IO::FromAppFolder(""));
+    if(root=="")return;
+    try{
+        for(uint k=0;k<3;k++){
+            uint air=c[k==0?0:k+1]-48,ground=k==0?c[1]-48:0;
+            if(air+ground==0)continue;
+            uint n=1278+3*k;
+            for(uint j=0;j<3;j++){
+                auto e=entries[n+j];
+                if(!Same(root+"GameData/"+e.path,e))throw("Run Install / Resume for "+RoadId(k));
+            }
+            if(roads.Length==0)IndexRoadFiles();
+            RoadLease@ r=RoadLease();
+            @r.host=raceCopies[4+k];
+            @r.donor=MagnetFile(entries[n].path,RoadId(k));
+            if(r.host is null || string(r.host.IdName)!=RoadId(k) || r.donor is null || r.host is r.donor ||
+                r.host.EdWaypointType!=r.donor.EdWaypointType)throw("Source mismatch "+RoadId(k));
+            @r.air=r.host.VariantBaseAir;@r.ground=r.host.VariantBaseGround;
+            if((air>0 && !RoadPair(r.air,r.donor.VariantBaseAir,k)) ||
+               (ground>0 && !RoadPair(r.ground,r.donor.VariantBaseGround,k)))throw("Layout mismatch "+RoadId(k));
+            r.airCount=air;r.groundCount=ground;
+            roads.InsertLast(r);
+        }
+        roadUid=uid;roadAt=Time::Now;
+        for(uint i=0;i<roads.Length;i++){
+            auto r=roads[i];
+            if(r.airCount>0)@r.host.VariantBaseAir=r.donor.VariantBaseAir;
+            if(r.groundCount>0)@r.host.VariantBaseGround=r.donor.VariantBaseGround;
+        }
+        print("Stadium freewheel prepared "+roads.Length+" for "+uid);
+    }catch{print("Stadium freewheel unavailable "+getExceptionInfo());RestoreRoads();}
+}
+void TickRoads(CGameManiaPlanet@ app){
+    if(roads.Length==0)return;
+    if(app is null || !InTurbo(app) || app.EditorBase !is null){RestoreRoads();return;}
+    if(app.CurrentPlayground is null || app.RootMap is null || app.RootMap.MapInfo is null){
+        if(roadActive || Time::Now-roadAt>60000 || (!app.Operation_InProgress && Time::Now-roadAt>3000))RestoreRoads();
+        return;
+    }
+    if(app.RootMap.MapInfo.MapUid!=roadUid){RestoreRoads();return;}
+    if(roadActive || app.Operation_InProgress || app.CurrentPlayground.Interface is null || app.RootMap.Blocks.Length==0)return;
+    uint hits=0;
+    for(uint i=0;i<roads.Length;i++){
+        auto r=roads[i];uint air=0,ground=0;
+        for(uint j=0;j<app.RootMap.Blocks.Length;j++){
+            auto b=app.RootMap.Blocks[j];
+            if(b is null || b.BlockInfo !is r.host || b.BlockInfoVariantIndex!=0 ||
+                b.MobilIndex!=0 || b.MobilVariantIndex!=0)continue;
+            CGameCtnBlockInfoVariant@ v;
+            if(b.IsGround && r.host.VariantBaseGround is r.donor.VariantBaseGround)@v=r.host.VariantBaseGround;
+            if(!b.IsGround && r.host.VariantBaseAir is r.donor.VariantBaseAir)@v=r.host.VariantBaseAir;
+            if(v is null || v.Mobils00.Length!=1 || b.BlockUnitsE.Length!=v.BlockUnitInfos.Length)continue;
+            auto model=cast<CGameCtnBlockInfoMobil>(v.Mobils00[0]);
+            if(model is null || model.SolidCache is null)continue;
+            if(b.IsGround)ground++;else air++;
+        }
+        if(air!=r.airCount || ground!=r.groundCount){
+            print("Stadium freewheel placement mismatch "+r.host.IdName+" air="+air+" ground="+ground);
+            RestoreRoads();return;
+        }
+        print("Stadium freewheel "+r.host.IdName+" air="+air+" ground="+ground);
+        hits+=air+ground;
+    }
+    roadActive=true;
+    print("Stadium freewheel verified "+hits+" placements on "+roadUid);
+}
+#endif
+

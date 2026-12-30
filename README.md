@@ -17,12 +17,12 @@
 
 **Keep Trackmania Turbo installed on the same Windows PC.** The plugin collects the title and required assets from your Steam or Ubisoft Connect installation. After setup you can play directly in MP4.
 
-**Updating?** Update the MP4 plugin, then run **Install / Resume** at stations to apply the Stadium palm fix. Keep your existing files and station. Setup reuses verified exports.
+**Updating?** Update the MP4 plugin, then run **Install / Resume** at stations to get the corrected Stadium freewheel roads. You can also select **Update Roads** on an affected track to return to setup. Keep your existing files and station. Setup reuses verified exports.
 
 1. Install [Openplanet](https://openplanet.dev/) for **both games** and enable Developer Mode for unsigned plugins. Launch each game once, then close both.
 2. Install **TurboDeloaded** from SlopMarket in MP4, or put [TurboDeloaded.op](https://github.com/ydooWoody/TurboDeloaded/releases/latest/download/TurboDeloaded.op) in `%USERPROFILE%\Openplanet4\Plugins\`. Keep the filename.
 3. At the MP4 stations screen, choose **F3 → Plugins → TurboDeloaded | Setup → Install / Resume**.
-4. If prompted, launch Turbo and leave it at **Insert Coin**. No maps to load. When setup shows **1016 / 1016**, close Turbo and return to MP4 stations. Setup resumes automatically.
+4. If prompted, launch Turbo and leave it at **Insert Coin**. No maps to load. When setup shows **1025 / 1025**, close Turbo and return to MP4 stations. Setup resumes automatically.
 5. If asked, open a standard TrackMania² station and wait at its menu until the check finishes. Return to stations.
 6. Follow any Windows copy instructions below. Once setup finishes, restart MP4 and open the Turbo station. Assign it to a free slot if needed.
 
@@ -30,7 +30,7 @@
 
 Note the **From** and **Into** folders, then close MP4. Use File Explorer to copy the files and approve the Windows copy if prompted. Keep running MP4 normally.
 
-- **New install** — Copy the prepared `GameData` folder into the folder containing `ManiaPlanet.exe`. Merge folders and skip existing files.
+- **New install or road update** — Copy the prepared `GameData` folder into the folder containing `ManiaPlanet.exe`. Merge folders and skip existing files.
 - **Stadium palm update** — Copy and replace only the `GrassBase` files listed by setup. Setup verifies the old files and saves backups first.
 
 Reopen MP4 and wait at stations for verification.
@@ -38,7 +38,7 @@ Reopen MP4 and wait at stations for verification.
 <details>
 <summary>Setup checks and lighting options</summary>
 
-If detection fails, set **Turbo installation folder** in the plugin settings. If setup stops, use **Install / Resume** again. Verified exports are reused. **Repair and removal → Check only** verifies the title and 1,278 resources.
+If detection fails, set **Turbo installation folder** in the plugin settings. If setup stops, use **Install / Resume** again. Verified exports are reused. **Repair and removal → Check only** verifies the title and 1,287 resources.
 
 Setup adds files to shared MP4 `GameData` and your user folders. It backs up recognized older versions of the Turbo collector when updating them. If a modified file blocks setup, check the Openplanet log for the exact path. Back up any custom files before changing them.
 

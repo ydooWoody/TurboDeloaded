@@ -19,12 +19,13 @@ void EnableCollector() {
     string sha=Fingerprint(ReadPart(src,0,size),size);
     if (sha=="") throw("Could not read the source plugin.");
     if (IO::FolderExists(folder+"TurboDeloaded")) throw("A different plugin folder exists. Left unchanged.");
+    bool prior619=Sized(dst,325366) && Fingerprint(ReadPart(dst,0,325366),325366)=="37ba1cc466f1464285d3d57d87402f7ed43e76514eab1cda81bcbeb03b819e8e";
     bool prior618=Sized(dst,323203) && Fingerprint(ReadPart(dst,0,323203),323203)=="8aa82eb40458be82dde3bf26fb3fc4d2ed604e6fa6b5f39711a07776d9a551e9";
     bool prior617=Sized(dst,321345) && Fingerprint(ReadPart(dst,0,321345),321345)=="91138c8605f996eac719b687032f585318ea58f2aa59bd02069f6c0f388de258";
     bool prior616=Sized(dst,320474) && Fingerprint(ReadPart(dst,0,320474),320474)=="8faacaf483ecb5a1227178e9888f6bf3566699b6a6e430381e56470920a509f1";
     bool prior615=Sized(dst,319359) && Fingerprint(ReadPart(dst,0,319359),319359)=="7d3c816bbbea724e3f1a37b4382a4a7dce4bf1d78eb9be79369657519369c35d";
-    bool previous=prior618 || prior617 || prior616 || prior615 || Sized(dst,319088) && Fingerprint(ReadPart(dst,0,319088),319088)=="656b416da158a3cd970d66b7e9d1d08b4ddfb239229099f885bf0a0459f67807";
-    string backup=dst+(prior618 ? ".backup-0618" : prior617 ? ".backup-0617" : prior616 ? ".backup-0616" : prior615 ? ".backup-0615" : ".backup-0614");
+    bool previous=prior619 || prior618 || prior617 || prior616 || prior615 || Sized(dst,319088) && Fingerprint(ReadPart(dst,0,319088),319088)=="656b416da158a3cd970d66b7e9d1d08b4ddfb239229099f885bf0a0459f67807";
+    string backup=dst+(prior619 ? ".backup-0619" : prior618 ? ".backup-0618" : prior617 ? ".backup-0617" : prior616 ? ".backup-0616" : prior615 ? ".backup-0615" : ".backup-0614");
     if (previous) CheckFree(backup);
     if (!Exists(dst) || previous) {
         if (!previous) CheckFree(dst);
@@ -38,7 +39,8 @@ void EnableCollector() {
             if (prior616 && Fingerprint(ReadPart(dst,0,320474),320474)!="8faacaf483ecb5a1227178e9888f6bf3566699b6a6e430381e56470920a509f1") throw("Turbo plugin changed during setup.");
             if (prior617 && Fingerprint(ReadPart(dst,0,321345),321345)!="91138c8605f996eac719b687032f585318ea58f2aa59bd02069f6c0f388de258") throw("Turbo plugin changed during setup.");
             if (prior618 && Fingerprint(ReadPart(dst,0,323203),323203)!="8aa82eb40458be82dde3bf26fb3fc4d2ed604e6fa6b5f39711a07776d9a551e9") throw("Turbo plugin changed during setup.");
-            if (!prior618 && !prior617 && !prior616 && !prior615 && Fingerprint(ReadPart(dst,0,319088),319088)!="656b416da158a3cd970d66b7e9d1d08b4ddfb239229099f885bf0a0459f67807") throw("Turbo plugin changed during setup.");
+            if (prior619 && Fingerprint(ReadPart(dst,0,325366),325366)!="37ba1cc466f1464285d3d57d87402f7ed43e76514eab1cda81bcbeb03b819e8e") throw("Turbo plugin changed during setup.");
+            if (!prior619 && !prior618 && !prior617 && !prior616 && !prior615 && Fingerprint(ReadPart(dst,0,319088),319088)!="656b416da158a3cd970d66b7e9d1d08b4ddfb239229099f885bf0a0459f67807") throw("Turbo plugin changed during setup.");
             IO::Move(dst,backup);
         }
         try { IO::Move(workFile,dst); }
@@ -69,6 +71,6 @@ void EnableCollector() {
         signal.Close();
     }
     if (ReadText(request).Trim()!="TD615") throw("Could not verify the Turbo setup request.");
-    statusLine="Launch Turbo once. Stay at Insert Coin until 1016 / 1016, then return to MP4 stations. Setup resumes automatically.";
+    statusLine="Launch Turbo once. Stay at Insert Coin until all files are verified, then return to MP4 stations. Setup resumes automatically.";
 }
 #endif

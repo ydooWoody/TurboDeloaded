@@ -494,7 +494,7 @@ void Prepare(bool install) {
         return;
     }
     if (count==0 && !addTitle) {
-        statusLine="Original title and all 1,278 files verified on disk.";
+        statusLine="Original title and all 1,287 files verified on disk.";
         return;
     }
     if (autoCopyCheck && NeedsPalmCopy(true) && PendingFolder()!="" && IO::FolderExists(PendingFolder()+"Palms")) {
